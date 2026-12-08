@@ -65,6 +65,36 @@ Accept: text/event-stream
 
 Durable job lifecycle cursors remain on `GET /v1/jobs/{jobId}/events`. Clients **0.5.0+** target the execution path; older `GET /v1/invocations/{id}/events` callers receive **410** `LEGACY_ROUTE_REMOVED`. See [Migrating to 0.5.0](../migrating-0.5.0/).
 
+## Stream speech audio (`audio.voice.speak.v1`)
+
+`POST /v1/capabilities/audio.voice.speak.v1/stream` is the low-latency sibling of a durable job for the same capability. It runs the same admission, quote, wallet hold, and route-approval checks, then returns the recording as a chunked `audio/mpeg` response instead of storing a job artifact.
+
+The lifecycle maps onto the job flow above:
+
+1. **Submit** the text once to the stream route. Hydracept admits one execution and returns its id in `X-Hydracept-Execution-Id`.
+2. **Read the response body** as it arrives. The body *is* the audio; there is no artifact download step. Write it straight to a file or pass the chunks onward.
+3. **Read the execution status** with `GET /v1/executions/{executionId}/speech-status`. Once the body has started, the HTTP status has already been sent, so terminal outcome and settlement state are reported here rather than by the stream response.
+4. **Fetch the receipt** with `GET /v1/jobs/{executionId}/receipt`. A dropped connection stops delivery, not provider billing: settle from the receipt instead of assuming a canceled playback was free.
+
+```bash
+curl -N -X POST 'https://api.hydracept.com/v1/capabilities/audio.voice.speak.v1/stream' \
+  -H "Authorization: Bearer $HYDRACEPT_API_KEY" \
+  -H 'Content-Type: application/json' \
+  --data '{
+    "projectId": "cpr_...",
+    "environment": "development",
+    "dataClassification": "Internal",
+    "text": "Synthetic penguin test.",
+    "idempotencyKey": "speak-demo-1"
+  }' \
+  --output voice.mp3 \
+  --dump-header voice.headers
+```
+
+`X-Hydracept-Execution-Id` in `voice.headers` is the `executionId` for the status and receipt calls. `outputMediaType` accepts `audio/mpeg` (the default) and `audio/mp3`. Omit `voiceId` to use the managed default voice; pass a `modelId` from the capability descriptor to select another executable model. `maxCostUsd` bounds the authorized spend for the call. Responses are `Cache-Control: no-store`: no audio or text is retained.
+
+Use `audio.voice.generate.v1` instead when you need a durable, retained artifact, variants, or the standard job poll and download flow. To cap spend per player, send top-level `endUserId` and configure a project policy; see [End-user spend budgets](../end-user-budgets/).
+
 ## Find project jobs
 
 The project-scoped history route is the public discovery surface for agents and product tooling:
@@ -238,6 +268,38 @@ Every receipt carries a `seal`:
 ```
 
 `receiptHash` is SHA-256 over canonical JSON with sorted keys and no `seal` member. `signature` signs the same bytes. Fetch `GET /v1/public/receipts/verification-key` and confirm `seal.keyId` and `seal.publicKey` match before verifying, so a receipt from an untrusted channel cannot substitute its own key. `pricing.providerCost.status` distinguishes `measured` provider usage from `estimated` usage priced on a pinned schedule when the provider omits per-request usage.
+
+## Finished-job webhooks (delivery endpoints)
+
+Polling `GET /v1/jobs/{jobId}` is always valid. When you prefer push delivery, subscribe a project-scoped HTTPS endpoint to signed job events instead.
+
+```http
+POST /v1/delivery-endpoints
+Authorization: Bearer <HYDRACEPT_API_KEY>
+Content-Type: application/json
+```
+
+```json
+{
+  "url": "https://receiver.example/hooks/hydracept",
+  "secret": "write-only HMAC secret, at least 16 characters",
+  "eventTypes": ["job.status_changed"],
+  "enabled": true
+}
+```
+
+- **Manage:** `GET /v1/delivery-endpoints`, `PATCH /v1/delivery-endpoints/{endpointId}`, `POST /v1/delivery-endpoints/{endpointId}/disable`
+- **Event types:** `job.accepted`, `job.status_changed`, `job.progress`, `job.reader_text`. An empty `eventTypes` list means all of them.
+- **Finished-job filter:** subscribe to `job.status_changed` and treat a terminal `data.current` as completion. `data.source` is `execution` or `workflow`:
+  - **execution** (text and other execution-backed jobs): `Succeeded`, `Failed`, `Cancelled`, `Rejected`, `Expired`
+  - **workflow** (image/audio/visual and other workflow jobs): `completed`, `failed_terminal`, `cancelled`, plus `failed_retryable`, `blocked_budget`, `blocked_provider`, and `blocked_dependency` (those last four map to public `failed`; visual jobs can end in `failed_retryable` when a worker drains)
+  - `failed_retryable` is not always final: Hydracept may re-dispatch (visual_dispatch sweep) and emit another `job.status_changed`. Confirm with `GET /v1/jobs/{jobId}` rather than treating the first terminal event as the end of the job.
+  - Read `GET /v1/jobs/{jobId}` for the public job status (`succeeded` / `failed` / `canceled` / …). Do not assume webhook `current` uses the same spelling as the public status.
+- **Signature:** HMAC-SHA256 over `{timestamp}.{rawBody}`. Headers: `X-Hydracept-Timestamp`, `X-Hydracept-Signature: v1=<hex>`, and `X-Hydracept-Event-Id` (same value as body `eventId`; treat it as the idempotency key). Replay window is 300 seconds.
+- **Delivery log / replay:** `GET /v1/deliveries`, `POST /v1/deliveries/{deliveryId}/replay`. Failed attempts retry with exponential backoff and become dead letters after the configured attempt limit; replay re-sends the same `eventId`.
+- **Artifacts:** download with `GET /v1/jobs/{jobId}/artifacts/{artifactId}` after the terminal event — the webhook does not embed artifact bytes.
+
+The same contract is published under `asyncJobs.finishedJobWebhooks` on `GET /v1/agent-context`.
 
 ## Sheet & Slice (image.generate.v1)
 

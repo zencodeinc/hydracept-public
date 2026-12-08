@@ -222,13 +222,39 @@ List other selectable voices with `GET /v1/capabilities/audio.voice.generate.v1/
 
 Audio model ids are enumerable from each capability: `GET /v1/capabilities/{capabilityKey}` returns
 `inputSchema.properties.modelId.enum`. Use one of those ids as `modelId`; a provider model name that is not in
-the list is not executable. The canonical values are `eleven_text_to_sound_v2` for SFX; `eleven_v4` (default),
-`eleven_multilingual_v2`, `eleven_turbo_v2_5`, and `eleven_flash_v2_5` for voice; and `music_v2` (default) and
-`music_v1` for music.
+the list is not executable. The canonical values are `eleven_text_to_sound_v3` (default) and
+`eleven_text_to_sound_v2` for SFX; `eleven_v4` (default), `eleven_multilingual_v2`, `eleven_turbo_v2_5`, and
+`eleven_flash_v2_5` for voice; and `music_v2_5` (default), `music_v2`, and `music_v1` for music.
 
-`image.generate.v1` width and height snap up to multiples of 16 (Open Graph 1200×630 becomes 1200×640).
+`audio.sfx.generate.v1` defaults to ElevenLabs SFX v3 (`eleven_text_to_sound_v3`), which follows prompts with
+several instructions more closely and handles music or vocals in a prompt better than v2. Set `loop: true` for a
+sound effect that loops seamlessly, and `enableLogging: false` to request the provider's zero-retention mode
+(enterprise ElevenLabs accounts only). Sound effects are 0.5–30 seconds.
+
+`audio.music.generate.v1` defaults to ElevenLabs Music v2.5 (`music_v2_5`). Songs are 3 seconds to 10 minutes
+(`durationMs`), with prompts up to 4,100 characters. Optional inputs map to ElevenLabs Compose music:
+`forceInstrumental`, `finetuneId` (a Music Finetune from your own ElevenLabs workspace, so use it with BYOK),
+`storeForInpainting`, `signWithC2pa` (MP3 output only), and `enableLogging`.
+
+### Model deprecations
+
+Hydracept follows each provider's shutdown dates. Defaults never point at a deprecated model, and a deprecated
+model stays pinnable as `modelId` or `model` only until its shutdown date.
+
+| Model | Shutdown | Use instead |
+| --- | --- | --- |
+| `music_v1` | Jan 31, 2027 | `music_v2_5` |
+| `gpt-image-2` | Feb 10, 2027 | `gpt-image-2.6-flare` |
+| `eleven_text_to_sound_v2` | Mar 1, 2027 | `eleven_text_to_sound_v3` |
+
+`image.generate.v1` and `image.edit.v1` default to OpenAI GPT Image 2.6 Flare (`gpt-image-2.6-flare`).
+Game-asset routes use the same Flare primary with `gpt-image-2.5-flare` as backup.
+`gpt-image-2.6-sunburst` (precision) and `gpt-image-2.5-sunburst` are also selectable. `image.generate.v1` width and height snap up to multiples of 16
+(Open Graph 1200×630 becomes 1200×640).
 
 3D capabilities (`model.generate.3d.v1`, `model.generate.3d.from-image.v1`) run on Meshy. Use `model.generate.3d.v1` when you have turnaround view artifacts; use `model.generate.3d.from-image.v1` to chain OpenAI turnaround generation from a single concept image. See [5-minute 3D asset](../five-minute-3d-asset/).
+
+Meshy retexture (preview; its capability key and full input schema are in `GET /v1/capabilities`) generates new textures for an existing 3D model. Supply the model as an owned artifact (`inputArtifactId`), a public `modelUrl`, a Meshy `inputTaskId`, or a GLB in `modelFile`, plus exactly one style input: `stylePrompt` (up to 800 characters), one style image (`styleImageArtifactId` or `styleImageFile`), or one to four views of the object (`styleImageArtifactIds` or `styleImageFiles`, first is the front). Multi-view styles need `meshy-7` or `meshy-n1`. Set `keepOriginalUv: true` to reuse the model's UV layout. Meshy bills 10 credits per retexture, 15 for 8K textures.
 
 `decision.evaluate.v1` evaluates structured state against typed questions. Send `state` (text, object, or array) and `questions`. Each question is `boolean`, `choice`, or `score`. Do not send `model` or chat `messages`; the sealed route selects the model. Output tokens are reported and priced at zero. Sync invoke and durable jobs are both available.
 
@@ -268,7 +294,7 @@ Examples:
 - `audio.sfx.generate.v1` prompt: 450 characters, `overflow: reject`
 - `audio.voice.generate.v1` text: 10,000 characters for Multilingual v2; 40,000 for Flash/Turbo v2.5
 - `audio.music.generate.v1` prompt: 4,100 characters
-- `image.generate.v1` prompt: 32,000 characters for GPT Image 1/2 (`byModel`)
+- `image.generate.v1` prompt: 32,000 characters for GPT Image 2, 2.5, and 2.6 models (`byModel`)
 
 See [Errors](../errors/).
 

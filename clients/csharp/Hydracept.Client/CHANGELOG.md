@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.7 (unreleased)
+
+- Version aligned with the Python client 0.5.7. No .NET SDK API changes in this release.
+
 ## 0.5.6 (unreleased)
 
 - Version aligned with the Python client 0.5.6. No .NET SDK API changes in this release.

@@ -16,7 +16,7 @@ Plugin homepage (Cursor / Claude / MCP listing forms):
 
 Official MCP Registry `description` (≤100 characters):
 
-> Directory-safe MCP: quote and run text/domain jobs with OAuth, receipts, BYOK.
+> Run text, translation and domain jobs via one API: quotes, durable jobs, receipts. OAuth sign-in.
 
 Setup page: [https://hydracept.com/mcp-registry/](https://hydracept.com/mcp-registry/)
 

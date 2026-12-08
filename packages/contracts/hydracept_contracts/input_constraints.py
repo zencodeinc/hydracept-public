@@ -14,25 +14,92 @@ from typing import Any
 from pydantic import BaseModel, Field, model_serializer
 
 from hydracept_contracts.errors import HydraceptErrorCode
+from hydracept_contracts.prompt_delivery import PromptPayloadOverflow
 from hydracept_contracts.token_estimate import approximate_token_count
 
+__all__ = [
+    "ConstraintMeasurement",
+    "FieldInputConstraint",
+    "ModelFieldConstraint",
+    "OverflowPolicy",
+    "PromptTooLongError",
+    "constraints_from_schema",
+    "enforce_input_constraints",
+]
+
+_ = HydraceptErrorCode  # re-exported for callers that built 422 bodies from it
+
+
+def _registry_prompt_limits(
+    provider_id: str,
+    *,
+    fallback: dict[str, int],
+    field: str = "prompt",
+) -> dict[str, int]:
+    """Registry-declared ceilings, overlaid on the published fallback envelope."""
+    from hydracept_contracts.model_registry import prompt_character_limits
+
+    declared = prompt_character_limits(provider_id)
+    merged = dict(fallback)
+    if declared:
+        merged.update({model: limit for model, limit in declared.items() if limit})
+    return merged
+
+
+def resolve_recipe_prompt_budget(
+    provider_id: str,
+    fallback: int,
+    *,
+    field: str = "prompt",
+) -> int:
+    """The provider's lowest declared prompt ceiling, for recipe assembly.
+
+    A recipe composes text before a model is chosen, so it must fit whatever
+    model the route may pick. The floor across the provider's declared rows is
+    therefore the safe target, and it comes from the registry rather than a
+    literal here. ``fallback`` is used only when the registry declares nothing.
+    """
+    declared = [
+        limit
+        for limit in _registry_prompt_limits(provider_id, fallback={}, field=field).values()
+        if limit
+    ]
+    if declared:
+        return min(declared)
+    return int(fallback)
+
+#: Provider defaults published on the capability schema when the registry
+#: records no verified number. These are envelopes for discovery only; the
+#: enforced per-model number always comes from ``data/model_registry.yaml``
+#: through ``prompt_character_limit``.
 TTS_DEFAULT_CHARACTER_LIMIT = 10_000
-TTS_MODEL_CHARACTER_LIMITS: dict[str, int] = {
-    "eleven_multilingual_v2": 10_000,
-    "eleven_turbo_v2_5": 40_000,
-    "eleven_flash_v2_5": 40_000,
-}
-# Downstream OpenAI Images prompt caps (GPT Image 2 / 2.5).
+TTS_MODEL_CHARACTER_LIMITS: dict[str, int] = _registry_prompt_limits(
+    "elevenlabs-tts",
+    fallback={
+        "eleven_multilingual_v2": 10_000,
+        "eleven_v4_turbo": 40_000,
+        "eleven_turbo_v2_5": 40_000,
+        "eleven_flash_v2_5": 40_000,
+    },
+    field="text",
+)
+# Downstream image prompt caps (OpenAI Images / Gemini / fal).
 IMAGE_DEFAULT_CHARACTER_LIMIT = 32_000
-IMAGE_MODEL_CHARACTER_LIMITS: dict[str, int] = {
-    "gpt-image-2": 32_000,
-    "gpt-image-2.6-sunburst": 32_000,
-    "gpt-image-2.5-flare": 32_000,
-    "gpt-image-2.5-sunburst": 32_000,
-}
+IMAGE_MODEL_CHARACTER_LIMITS: dict[str, int] = _registry_prompt_limits(
+    "openai-image",
+    fallback={
+        "gpt-image-2": 32_000,
+        "gpt-image-2.6-sunburst": 32_000,
+        "gpt-image-2.6-flare": 32_000,
+        "gpt-image-2.5-flare": 32_000,
+        "gpt-image-2.5-sunburst": 32_000,
+    },
+)
 MESH_TEXTURE_PROMPT_MAX = 800
 SFX_PROMPT_CHARACTER_LIMIT = 450
-# Downstream ElevenLabs /v1/music prompt cap (music_v1).
+#: Per-image negative-prompt ceiling (a provider control, not the main prompt).
+NEGATIVE_PROMPT_CHARACTER_LIMIT = 2000
+# Downstream ElevenLabs /v1/music prompt cap (every Compose music model).
 MUSIC_PROMPT_CHARACTER_LIMIT = 4_100
 MUSIC_PROVIDER_CHARACTER_LIMIT = MUSIC_PROMPT_CHARACTER_LIMIT
 
@@ -89,8 +156,14 @@ class FieldInputConstraint(BaseModel):
         return self.max, self.overflow
 
 
-class PromptTooLongError(ValueError):
-    """Semantic input exceeded a character (or token) contract."""
+class PromptTooLongError(PromptPayloadOverflow):
+    """Semantic input exceeded a character (or token) contract.
+
+    An alias of :class:`PromptPayloadOverflow` so admission, adapter, and recipe
+    overflow all raise one type and publish one 422 body. ``actual``/``maximum``
+    and ``measured``/``permitted`` are the same numbers; ``overflow`` and
+    ``policy`` are the same decision.
+    """
 
     def __init__(
         self,
@@ -104,41 +177,38 @@ class PromptTooLongError(ValueError):
         overflow: OverflowPolicy = OverflowPolicy.REJECT,
         model_id: str | None = None,
     ) -> None:
-        self.field = field
-        self.actual = actual
-        self.maximum = maximum
-        self.capability_key = capability_key
-        self.provider = provider
-        self.measurement = measurement
-        self.overflow = overflow
-        self.model_id = model_id
-        unit = "characters" if measurement == ConstraintMeasurement.CHARACTERS else "tokens"
-        scope = capability_key or "this capability"
         super().__init__(
-            f"Prompt is {actual} {unit}; {scope} accepts at most {maximum}."
+            measured=actual,
+            permitted=maximum,
+            field=field,
+            capability_key=capability_key,
+            provider=provider,
+            model_id=model_id,
+            policy=overflow.value,
+            measurement=measurement.value,
+        )
+        self.actual = self.measured
+        self.maximum = self.permitted
+        self.overflow = (
+            overflow if isinstance(overflow, OverflowPolicy) else OverflowPolicy(overflow)
         )
 
+    @property
+    def measurement_enum(self) -> ConstraintMeasurement:
+        return ConstraintMeasurement(self.measurement)
+
     def to_detail(self) -> dict[str, Any]:
-        detail: dict[str, Any] = {
-            "code": HydraceptErrorCode.PROMPT_TOO_LONG.value,
-            "message": str(self),
-            "field": self.field,
-            "retryable": False,
-            "overflow": self.overflow.value,
-            "measurement": self.measurement.value,
-        }
-        if self.measurement == ConstraintMeasurement.CHARACTERS:
-            detail["actualCharacters"] = self.actual
-            detail["maxCharacters"] = self.maximum
-        else:
-            detail["actualTokens"] = self.actual
-            detail["maxTokens"] = self.maximum
-        if self.capability_key:
-            detail["capabilityKey"] = self.capability_key
-        if self.provider:
-            detail["provider"] = self.provider
-        if self.model_id:
-            detail["modelId"] = self.model_id
+        detail = super().to_detail()
+        detail["actualCharacters" if self.measurement == "characters" else "actualTokens"] = (
+            self.measured
+        )
+        detail["maxCharacters" if self.measurement == "characters" else "maxTokens"] = (
+            self.permitted
+        )
+        detail.pop(
+            "actualCharacters" if self.measurement != "characters" else "actualTokens", None
+        )
+        detail.pop("maxCharacters" if self.measurement != "characters" else "maxTokens", None)
         return detail
 
 

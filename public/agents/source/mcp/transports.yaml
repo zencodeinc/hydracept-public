@@ -18,7 +18,7 @@ transports:
   hostedCompact:
     type: streamable-http
     url: https://api.hydracept.com/mcp/compact
-    description: Compact hosted MCP (nine first-time-agent tools). Opt-in for Glama/registry scoring.
+    description: Compact hosted MCP (eleven lifecycle tools). Opt-in for Glama/registry scoring.
     auth: bearer
     primary: false
   hostedFull:

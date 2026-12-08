@@ -11,6 +11,7 @@ client (mic / speaker / screen)
     |
     v
 your backend  -- auth, rate limits, consent, profiles, turn state
+    |-- transcribe spoken input        -> audio.transcribe.v1 (durable job; optional)
     |-- classify user input            -> text.moderate.v1
     |-- generate an answer             -> a text capability
     |-- classify the generated answer  -> text.moderate.v1
@@ -32,12 +33,12 @@ Two rules make this shape work:
 |------|-----------|-------|
 | Generate an answer | `text.general.fast.v1` and the other text capabilities | Synchronous invoke for short turns; durable jobs when you need retries or receipts |
 | Classify input or output | `text.moderate.v1` | Synchronous only, free, returns evidence not a verdict. See [Moderation](../moderation/) |
+| Recognize speech | `audio.transcribe.v1` | Durable job. Bounded clip in, transcript text out. Requires a restricted processing profile when you carry real user audio |
 | Speak approved text | `audio.voice.generate.v1` | Durable job producing an audio artifact. One job per utterance |
-| Recognize speech | Not available | Hydracept publishes no speech-recognition capability. Use a product-local adapter you have verified yourself |
 
-Two absences are worth planning around explicitly:
+Two boundaries are worth planning around explicitly:
 
-- **No speech recognition.** Client-side or product-local transcription is your dependency, with your own provider-eligibility and retention obligations. A transcription service that is `Commercially licensed` or `encrypted` is not thereby cleared for restricted content.
+- **Transcription is a durable job, not a mic stream.** `audio.transcribe.v1` accepts a bounded clip (`audio` + `mediaType`) and returns transcript text (transient unless retention is authorized). Live incremental recognition is not this capability. Route approvals and retention still apply — a provider that is `Commercially licensed` or `encrypted` is not thereby cleared for restricted content.
 - **No incremental speech streaming for the durable voice capability.** `audio.voice.generate.v1` returns a complete artifact. Measure total job-to-playable time before you assume it is too slow; if it genuinely is, that is a product decision about a different capability, not a workaround inside this one.
 
 Whether a capability is present at all is answered by `GET /v1/capabilities` and `GET /v1/capabilities/{key}`, not by this page. Query at runtime.

@@ -187,6 +187,28 @@ JOB_ERROR_TAXONOMY: Mapping[str, JobErrorGuidance] = {
         "The request would exceed the available budget. Reduce the request scope or cost, "
         "add funds, then submit with a new idempotencyKey."
     ),
+    # End-user (sub-tenant) budgets. Distinct from BUDGET_EXCEEDED so a client can
+    # tell "this end user is out of budget" from "this call costs too much".
+    HydraceptErrorCode.END_USER_BUDGET_EXHAUSTED.value: _resolved(
+        "The end user's spend window is exhausted. Wait for the window to reset, raise or "
+        "extend that end user's policy, or do not retry while it is exhausted."
+    ),
+    HydraceptErrorCode.END_USER_BUDGET_REQUIRED.value: _resolved(
+        "The project caps spending per end user, but this request did not identify one. "
+        "Send endUserId, or remove the project's end-user policy."
+    ),
+    HydraceptErrorCode.END_USER_BUDGET_PAUSED.value: _resolved(
+        "The end user's spend policy is paused. Resume it in the project's end-user policy, "
+        "then submit with a new idempotencyKey."
+    ),
+    HydraceptErrorCode.END_USER_BUDGET_UNCONFIGURED.value: _resolved(
+        "This request identified an end user, but the project has no end-user spend policy. "
+        "Configure the policy before sending endUserId."
+    ),
+    HydraceptErrorCode.INVALID_END_USER_ID.value: _resolved(
+        "The endUserId is not usable as an identifier. Send an opaque value within the "
+        "documented length and character rules, then submit with a new idempotencyKey."
+    ),
     HydraceptErrorCode.PAUSED.value: _resolved(
         "Paid generation is paused by operations. Wait for it to resume or contact the "
         "operator; do not retry."
@@ -239,6 +261,10 @@ JOB_ERROR_TAXONOMY: Mapping[str, JobErrorGuidance] = {
     HydraceptErrorCode.CANCELLED.value: _resolved(
         "The job was canceled before it completed. Submit a new job with a new "
         "idempotencyKey if the output is still needed."
+    ),
+    HydraceptErrorCode.WORKER_DRAINING.value: _transient(
+        "The worker is draining for deploy and refused a new paid submit before the "
+        "provider accepted work. Retry the same request; no charge was started."
     ),
     HydraceptErrorCode.PAYLOAD_UNAVAILABLE.value: _resolved(
         "The stored input or output payload is no longer available. Re-submit the request, "
@@ -295,6 +321,10 @@ JOB_ERROR_TAXONOMY: Mapping[str, JobErrorGuidance] = {
     HydraceptErrorCode.PROJECT_BINDING_MISMATCH.value: _resolved(
         "This API key is bound to a different project. Use the bound project or a key "
         "created for the requested project."
+    ),
+    HydraceptErrorCode.PROJECT_ARCHIVED.value: _resolved(
+        "This project is archived and no longer admits new work. Restore the project, or "
+        "submit to an active project."
     ),
     HydraceptErrorCode.SERVICE_PRINCIPAL_UNRESOLVED.value: _resolved(
         "This credential authenticates, but has no runtime workspace identity for the "
@@ -541,6 +571,10 @@ class HydraceptReceiptRoute(BaseModel):
     requested_mode: str | None = Field(default=None, alias="requestedMode")
     routing_policy: str | None = Field(default=None, alias="routingPolicy")
     fallback_reason: str | None = Field(default=None, alias="fallbackReason")
+    # True when the executed model may train on prompts/responses (e.g. Meta
+    # Muse Contributor). Mirrors execution-target trainsOnInput.
+    trains_on_input: bool = Field(default=False, alias="trainsOnInput")
+    data_use_note: str | None = Field(default=None, alias="dataUseNote")
 
     model_config = {"populate_by_name": True}
 
@@ -553,6 +587,8 @@ class TargetRoutingRecord(BaseModel):
     requested_target: str | None = Field(default=None, alias="requestedTarget")
     resolved_target: str | None = Field(default=None, alias="resolvedTarget")
     substituted: bool = False
+    trains_on_input: bool = Field(default=False, alias="trainsOnInput")
+    data_use_note: str | None = Field(default=None, alias="dataUseNote")
 
     model_config = {"populate_by_name": True}
 

@@ -130,6 +130,16 @@ def test_apply_does_not_call_execute_local(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("HYDRACEPT_API_KEY", "hapt_test")
+
+    def _no_session() -> dict[str, Any]:
+        raise SessionClientError("no session", status_code=401)
+
+    # The real call site; without this the test reads ~/.hydracept/session.json
+    # and resolves app.hydracept.com (hydracept-ci 45765754737).
+    monkeypatch.setattr(
+        "hydracept.cli.project_agent.fetch_session_context",
+        _no_session,
+    )
     _bind_workspace(tmp_path)
     _surface_file(tmp_path)
 

@@ -125,8 +125,10 @@ curl -sS -X POST \
 The response contains `typedOutput` as a string matching the descriptor's
 `outputSchemas.text`, plus `executionId`, `receiptId`, `resolvedProvider`, and
 `resolvedModel`. Reusing the same `idempotencyKey` returns the same execution and
-receipt instead of charging again. Use `GET /v1/public/receipts/{receiptId}` to
-retrieve the receipt.
+receipt instead of charging again. Fetch the receipt with the same key from
+`GET /v1/jobs/{executionId}/receipt`. Public, unauthenticated verification at
+`GET /v1/public/receipts/rcpt_{jobId}` exists only after the project and the job opt in
+(see [Export provenance](./export-provenance/)); it is off by default.
 
 For image production (Sheet & Slice, transparent output, variants), see [Image production](./image-production/).
 

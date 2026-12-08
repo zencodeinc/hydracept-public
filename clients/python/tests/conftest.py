@@ -29,3 +29,44 @@ from network_guard_bootstrap import install_socket_guard  # noqa: E402
 install_socket_guard()
 if not getattr(__import__("socket").socket.connect, "__hydracept_guard__", False):
     raise RuntimeError("socket guard failed to install; refusing to continue")
+
+
+import pytest  # noqa: E402
+
+# Host credentials and endpoints a developer machine or the smoke-host runner may
+# export. Tests that need one set it explicitly with monkeypatch.
+_HOST_ENV_TO_CLEAR = (
+    "HYDRACEPT_API_KEY",
+    "HYDRACEPT_TOKEN",
+    "HYDRACEPT_API_URL",
+    "HYDRACEPT_APP_URL",
+    "HYDRACEPT_WORKSPACE",
+    "HYDRACEPT_PROJECT",
+    "HYDRACEPT_PROJECT_ID",
+    "HYDRACEPT_PROJECT_NAME",
+    "HYDRACEPT_ENVIRONMENT",
+    "HYDRACEPT_OPENAI_API_KEY",
+    "HYDRACEPT_ANTHROPIC_API_KEY",
+    "HYDRACEPT_ELEVENLABS_API_KEY",
+    "HYDRACEPT_MESHY_API_KEY",
+    "HYDRACEPT_DEPLOY_SMOKE_API_KEY",
+)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch):
+    """Never read the real ~/.hydracept session or host credentials.
+
+    hydracept-ci 45765754737: the smoke-host runner has a real ~/.hydracept/session.json,
+    so fetch_session_context() tried https://app.hydracept.com and the socket guard
+    failed two tests. Every test gets an empty HOME instead.
+    """
+    home = tmp_path_factory.mktemp("home")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(home / ".cache"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(home / ".local" / "share"))
+    for name in _HOST_ENV_TO_CLEAR:
+        monkeypatch.delenv(name, raising=False)
+    yield home

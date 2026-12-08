@@ -51,6 +51,20 @@ When an endpoint returns a structured capability error, its body has this shape:
 
 Setting `maxCostUsd` / `maximumEstimatedCost` on a request without an explicit mode is caller opt-in to **prevent** for that call.
 
+### Per-end-user budgets
+
+A project can cap spending per `endUserId` (a customer's own player) on a `daily`, `monthly` or `lifetime` (UTC) window. How to configure the policy: [End-user spend budgets](../end-user-budgets/). Send the identifier as `endUserId` on any invoke, job, `/stream` or quote request. The refusal codes are distinct from `BudgetExceeded`, so a client can tell "this player is out of budget" from "this call costs too much":
+
+| Code | HTTP | Meaning |
+|------|------|---------|
+| `EndUserBudgetExhausted` | `402` | The tightest applicable window has no headroom for this request's sealed maximum. |
+| `EndUserBudgetRequired` | `402` | The project enforces per-user budgets, or the API key is `required`-mode, and no `endUserId` was supplied. |
+| `EndUserBudgetPaused` | `409` | The budget or its project policy is paused/blocked. |
+| `EndUserBudgetUnconfigured` | `422` | A budget write set no ceiling and the policy set none to inherit. |
+| `InvalidEndUserId` | `422` | Identifier failed `^[A-Za-z0-9._:-]{1,128}$` (email addresses are refused), or a pinned API key named a different user. |
+
+No policy means no cap, which is the default. `pricing.endUserBudget` on a quote previews the binding window and headroom without reserving anything; receipts carry counters (`budgetId`, `windowKind`, `remainingMicros`, `absorbedMicros`) but never the raw identifier.
+
 `code` is the stable Hydracept error code. `message` is a human-readable explanation. Capability admission errors may still nest extra fields under `detail` for backward compatibility.
 
 ### Unknown or conflicting execution fields

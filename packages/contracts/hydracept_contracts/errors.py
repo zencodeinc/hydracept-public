@@ -18,6 +18,14 @@ class HydraceptErrorCode(StrEnum):
     # the same model will not fix a rating, trait, context, or pricing mismatch.
     MODEL_INCOMPATIBLE = "ModelIncompatible"
     BUDGET_EXCEEDED = "BudgetExceeded"
+    # End-user (sub-tenant) budget refusals. Deliberately distinct from
+    # ``BUDGET_EXCEEDED`` (the platform/per-call ceiling) so a client can tell a
+    # "this end user is out of budget" 402 from "this call costs too much".
+    END_USER_BUDGET_EXHAUSTED = "EndUserBudgetExhausted"
+    END_USER_BUDGET_REQUIRED = "EndUserBudgetRequired"
+    END_USER_BUDGET_PAUSED = "EndUserBudgetPaused"
+    END_USER_BUDGET_UNCONFIGURED = "EndUserBudgetUnconfigured"
+    INVALID_END_USER_ID = "InvalidEndUserId"
     PAUSED = "Paused"
     RATE_LIMITED = "RateLimited"
     PROVIDER_UNAVAILABLE = "ProviderUnavailable"
@@ -36,6 +44,10 @@ class HydraceptErrorCode(StrEnum):
     QUEUE_TIMEOUT = "QueueTimeout"
     TRANSPORT_AMBIGUOUS = "TRANSPORT_AMBIGUOUS"
     CANCELLED = "Cancelled"
+    # Pre-provider only: worker refused a new paid submit while draining (deploy
+    # surge-roll). Distinct from Cancelled so activity cancel mid-submit is not
+    # globally retryable (that would double-charge). Safe to retry the job.
+    WORKER_DRAINING = "WorkerDraining"
     PAYLOAD_UNAVAILABLE = "PayloadUnavailable"
     STRUCTURED_OUTPUT_INVALID = "StructuredOutputInvalid"
     STRUCTURED_OUTPUT_REPAIR_FAILED = "StructuredOutputRepairFailed"
@@ -57,6 +69,9 @@ class HydraceptErrorCode(StrEnum):
     PROJECT_CREDENTIAL_MISMATCH = "ProjectCredentialMismatch"
     ENVIRONMENT_MISMATCH = "EnvironmentMismatch"
     PROJECT_BINDING_MISMATCH = "ProjectBindingMismatch"
+    # Archive is the customer delete path: the project keeps history, artifacts,
+    # and receipts, but admits no new work until it is restored.
+    PROJECT_ARCHIVED = "ProjectArchived"
     SERVICE_PRINCIPAL_UNRESOLVED = "ServicePrincipalUnresolved"
     PROVIDER_CREDENTIAL_UNAVAILABLE = "ProviderCredentialUnavailable"
     QUOTE_MISMATCH = "QUOTE_MISMATCH"
@@ -82,6 +97,7 @@ RETRYABLE_ERROR_CODES: frozenset[HydraceptErrorCode] = frozenset(
         HydraceptErrorCode.PROVIDER_TIMEOUT,
         HydraceptErrorCode.CATALOG_UNAVAILABLE,
         HydraceptErrorCode.INTERNAL_FAILURE,
+        HydraceptErrorCode.WORKER_DRAINING,
     }
 )
 

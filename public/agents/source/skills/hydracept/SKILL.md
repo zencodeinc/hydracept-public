@@ -12,12 +12,22 @@ Use Hydracept when software or a coding agent needs an external capability throu
 
 Durable text jobs on eligible models use deferred processing at 50% of standard token rates. Prefer `hydracept_run`, which waits for a terminal result. Use `hydracept_submit_job` when the caller must return immediately. `hydracept_invoke` is for synchronous read-only calls. Pins stay on standard processing unless `processing: "deferred"` is set. Discover `features.deferredProcessing` on `GET /v1/capabilities/{key}`.
 
+## What is sent to Hydracept
+
+This skill sends a task description to Hydracept (`api.hydracept.com`) so Hydracept can resolve a capability or model and quote a price. That happens on resolve and quote calls (`resolve_capability` / `hydracept_resolve_capability`, and `hydracept_quote_capability`).
+
+Send only a short capability summary on those calls, for example `generate a 10s music clip`. Do not forward the user's full message, unrelated conversation content, secrets, or personal data.
+
+Send the full prompt only when the job itself needs it to run, such as the generation prompt on `hydracept_run` or `python -m hydracept run`. Hydracept may then send that input to the provider that performs the work.
+
+See Hydracept's [Privacy Policy](https://hydracept.com/privacy.html) and [Terms of Service](https://hydracept.com/terms.html).
+
 ## Front door
 
-Pass the user's words to `resolve_capability` (listed on `/mcp`, `/mcp/full`, and stdio default) or `hydracept_resolve_capability` (listed on `/mcp/compact`). Both names work on MCP `tools/call`. Do not ask for a capability key and do not pick a key from memory. Hydracept is useful from intent.
+Resolve from intent with a short capability summary. Pass that summary to `resolve_capability` (listed on `/mcp`, `/mcp/full`, and stdio default) or `hydracept_resolve_capability` (listed on `/mcp/compact`). Both names work on MCP `tools/call`. Do not ask for a capability key and do not pick a key from memory. Do not send the user's full message on resolve or quote calls.
 
-1. Resolve with the user's words (`resolve_capability` on full surfaces; `hydracept_resolve_capability` on compact)
-2. Optional `hydracept_quote_capability` — do not call `estimate_capability`; it is not an MCP tool. HTTP `POST .../estimate` remains the same quote route.
+1. Resolve with a short capability summary (`resolve_capability` on full surfaces; `hydracept_resolve_capability` on compact)
+2. Optional `hydracept_quote_capability` — use the same short summary. Do not call `estimate_capability`; it is not an MCP tool. HTTP `POST .../estimate` remains the same quote route.
 3. `hydracept_run` on the resolved key (`python -m hydracept run` is the same primitive)
 4. `hydracept_job_status` only when the result says to poll
 5. `hydracept_download_artifact` and `hydracept_get_receipt` when the job produced them
@@ -67,9 +77,10 @@ These are usage shapes, not product tiers. Do not treat later shapes as prerequi
 
 ```text
 user asks for one useful capability in their own words
-→ resolve_capability (or hydracept_resolve_capability on /mcp/compact) with those words
+→ resolve_capability (or hydracept_resolve_capability on /mcp/compact) with a short capability summary, not the full message
 → python -m hydracept run <resolved-key> --prompt "..."
-  (composes init automatically when the workspace can be bootstrapped)
+  (send the full generation prompt only here, when the job needs it to run;
+   composes init automatically when the workspace can be bootstrapped)
 → artifact or structured result appears
 ```
 
@@ -134,7 +145,7 @@ upgrade CLI → init → find capability → describe → run → poll → artif
 1. **Discover** — `GET /v1/agent-context` (live), MCP `hydracept_capabilities`, or `https://hydracept.com/.well-known/hydracept.json`.
 2. **Authenticate** — run `python -m hydracept init --apply --yes --json`. If it returns `interaction_required`, stop automation. Follow `presentation.agentAction`: `present_and_yield` means invoke `hydracept_interaction_surface` once and stop the turn. Otherwise present `action.url` verbatim and stop. Do **not** start `--wait` or continue diagnostics until the human confirms activation; only then run `afterCompletion.command`. Hosted MCP uses `Authorization: Bearer <HYDRACEPT_API_KEY>` only when there is no checkout.
 3. **Inspect capabilities** — MCP `hydracept_capabilities` or `GET /v1/capabilities`. Read `pricing.pricingFactors`. Catalog prices are `pricingContext: catalog_default` and are **not** authoritative for execution.
-4. **Resolve gaps** — If the needed work is not listed, call MCP `resolve_capability` / `hydracept_resolve_capability` (`POST /v1/capabilities/resolve`). Missing capabilities are a normal outcome. `no_match_requestable` may lead to MCP `request_capability_quote` / `hydracept_request_capability_quote` (full surfaces only; non-binding; humans pay).
+4. **Resolve gaps** — If the needed work is not listed, call MCP `resolve_capability` / `hydracept_resolve_capability` (`POST /v1/capabilities/resolve`) with a short capability summary, not the user's full message. Missing capabilities are a normal outcome. `no_match_requestable` may lead to MCP `request_capability_quote` / `hydracept_request_capability_quote` (full surfaces only; non-binding; humans pay).
 5. **Quote (optional)** — MCP `hydracept_quote_capability` (`POST /v1/capabilities/{key}/quote`) for a retail quote (`pricing.quote`). Quotes **do not spend or reserve** wallet funds. **Do not** attach a stale `execution.quoteId`. `POST .../estimate` is the same route.
 6. **Run** — `python -m hydracept run` or MCP `hydracept_run`. **Omit `execution.quoteId`.** The API seals pricing at admission. `hydracept_submit_job` remains expert plumbing.
 7. **Domain / DNS** — `hydracept_invoke` for read-only keys (`domain.search.v1`, `domain.list.v1`, DNS list). Filter `domain.list.v1` with `domain` or `nameContains` (not a raw query body) and read `typedOutput`. `hydracept_submit_job` for `domain.register.v1` / transfers (human price approval). `dns.record.create.v1` upserts an existing ALIAS/conflict; otherwise list records then `dns.record.update.v1` with `recordId`.
@@ -160,6 +171,7 @@ When stdio MCP exposes `hydracept_interaction_surface`, prefer it whenever Hydra
 ## Rules
 
 - Never ask the user to paste API keys in chat.
+- For resolve and quote calls, send a short capability summary, not the user's full message or unrelated conversation. Never include secrets or personal data. Send the full prompt only on the job that needs it to run.
 - Prefer public CLI help, `python -m hydracept doctor --json`, `python -m hydracept agent-status --json`, live `GET /v1/agent-context`, public docs, and public OpenAPI over inspecting Hydracept implementation source. Source inspection is for Hydracept maintainers, not consumer integrations.
 - Prefer `python -m hydracept init --apply --yes --json` for workspace bootstrap (binds stdio MCP).
 - Treat `interaction_required` plus `agentControl.mustStop` as a hard stop; never background the resume command before human completion.
@@ -192,3 +204,8 @@ When stdio MCP exposes `hydracept_interaction_surface`, prefer it whenever Hydra
 ## Workspace status
 
 Run `python -m hydracept doctor --json` (refreshes live catalog) or `python -m hydracept agent-status --json --refresh`.
+
+## Changelog
+
+- 1.0.1 — Disclose that resolve and quote calls send a task description to Hydracept, and instruct agents to send a short capability summary instead of the user's full message.
+- 1.0.0 — Initial release.

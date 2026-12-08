@@ -17,7 +17,10 @@ server:
     agent. In a git checkout, use stdio MCP after `python -m hydracept init`.
     Hosted MCP with an API key is for clients with no checkout. One capability
     call is enough — do not assume repeated usage is required. Credentials
-    never enter model context.
+    never enter model context. Execution targets may set trainsOnInput=true
+    (Meta Muse Contributor): Meta may use that traffic to improve its products;
+    opt in only via preferredModel or pin.target — never auto-selected.
+    Receipts echo route.trainsOnInput and route.dataUseNote for the model that ran.
 # `name` is the canonical registry key. `listedAs` is the tools/list name on each profile.
 # Full hosted/stdio list resolve_capability, request_capability_quote,
 # get_capability_request_quote, and hydracept_status; compact lists the hydracept_*
@@ -31,7 +34,7 @@ tools:
     readOnlyHint: true
     destructiveHint: false
   - name: hydracept_capabilities
-    summary: List, find (query), or describe a capability, including one-shot readiness facts. Look for features.deferredProcessing on text job_async capabilities.
+    summary: List, find (query), or describe a capability, including one-shot readiness facts. Look for features.deferredProcessing on text job_async capabilities. Execution-targets may include trainsOnInput/dataUseNote (Contributor data-use disclosure).
     readOnlyHint: true
     destructiveHint: false
   - name: hydracept_resolve_capability
@@ -64,11 +67,11 @@ tools:
     readOnlyHint: true
     destructiveHint: false
   - name: hydracept_run
-    summary: Run a capability from a prompt. Composes init when the workspace can be bootstrapped.
+    summary: Run a capability from a prompt. Composes init when the workspace can be bootstrapped. preferredModel/pin.target naming a trainsOnInput model (e.g. muse-spark-1.3-contributor) is the Meta Contributor data-use opt-in.
     readOnlyHint: false
     destructiveHint: false
   - name: hydracept_submit_job
-    summary: Specialist. Returns immediately. Prefer hydracept_run when the caller can wait. Eligible durable text jobs use deferred processing at 50% of standard token rates.
+    summary: Specialist. Returns immediately. Prefer hydracept_run when the caller can wait. Eligible durable text jobs use deferred processing at 50% of standard token rates. trainsOnInput models require an explicit preferredModel/pin.target opt-in.
     readOnlyHint: false
     destructiveHint: false
   - name: hydracept_job_status
@@ -88,7 +91,7 @@ tools:
     readOnlyHint: false
     destructiveHint: false
   - name: hydracept_get_receipt
-    summary: Fetch sealed receipt summary for a job.
+    summary: Fetch sealed receipt summary for a job. route.model is what ran; route.trainsOnInput/dataUseNote disclose provider training when applicable.
     readOnlyHint: true
     destructiveHint: false
   - name: hydracept_download_artifact

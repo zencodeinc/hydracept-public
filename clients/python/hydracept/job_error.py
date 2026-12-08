@@ -64,6 +64,28 @@ JOB_ERROR_TAXONOMY: dict[str, dict[str, Any]] = {
         "The request would exceed the available budget. Reduce the request scope or cost, "
         "add funds, then submit with a new idempotencyKey."
     ),
+    # End-user (sub-tenant) budgets. Distinct from BudgetExceeded so a client can
+    # tell "this end user is out of budget" from "this call costs too much".
+    "EndUserBudgetExhausted": _resolved(
+        "The end user's spend window is exhausted. Wait for the window to reset, raise or "
+        "extend that end user's policy, or do not retry while it is exhausted."
+    ),
+    "EndUserBudgetRequired": _resolved(
+        "The project caps spending per end user, but this request did not identify one. "
+        "Send endUserId, or remove the project's end-user policy."
+    ),
+    "EndUserBudgetPaused": _resolved(
+        "The end user's spend policy is paused. Resume it in the project's end-user policy, "
+        "then submit with a new idempotencyKey."
+    ),
+    "EndUserBudgetUnconfigured": _resolved(
+        "This request identified an end user, but the project has no end-user spend policy. "
+        "Configure the policy before sending endUserId."
+    ),
+    "InvalidEndUserId": _resolved(
+        "The endUserId is not usable as an identifier. Send an opaque value within the "
+        "documented length and character rules, then submit with a new idempotencyKey."
+    ),
     "Paused": _resolved(
         "Paid generation is paused by operations. Wait for it to resume or contact the "
         "operator; do not retry."
@@ -116,6 +138,10 @@ JOB_ERROR_TAXONOMY: dict[str, dict[str, Any]] = {
     "Cancelled": _resolved(
         "The job was canceled before it completed. Submit a new job with a new "
         "idempotencyKey if the output is still needed."
+    ),
+    "WorkerDraining": _transient(
+        "The worker is draining for deploy and refused a new paid submit before the "
+        "provider accepted work. Retry the same request; no charge was started."
     ),
     "PayloadUnavailable": _resolved(
         "The stored input or output payload is no longer available. Re-submit the request, "
@@ -172,6 +198,10 @@ JOB_ERROR_TAXONOMY: dict[str, dict[str, Any]] = {
     "ProjectBindingMismatch": _resolved(
         "This API key is bound to a different project. Use the bound project or a key "
         "created for the requested project."
+    ),
+    "ProjectArchived": _resolved(
+        "This project is archived and no longer admits new work. Restore the project, or "
+        "submit to an active project."
     ),
     "ServicePrincipalUnresolved": _resolved(
         "This credential authenticates, but has no runtime workspace identity for the "

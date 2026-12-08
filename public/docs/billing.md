@@ -98,6 +98,12 @@ Sales-only. Larger teams, volume commitments, SLA, SSO, private networking, cust
 - `POST /v1/billing/portal-session` — Stripe Customer Portal
 - `GET /v1/capabilities` — inference capabilities include `billingModes`; domain and CPU processing omit them
 
+## Per-end-user spend budgets
+
+A project can cap spending per `endUserId` (a player, a session, or any opaque id you already have). No policy means no cap. Once a policy is active, send `endUserId` on invoke, job, quote, and stream calls; a request that would exceed the tightest window is refused with `EndUserBudgetExhausted`.
+
+Configure the policy over HTTP — there is no Studio UI yet. See [End-user spend budgets](../end-user-budgets/) for the request shapes, identifier rules, and receipts.
+
 ## When you hit limits
 
 Capacity limits are machine-readable. A durable concurrency error looks like:
@@ -119,7 +125,7 @@ Capacity limits are machine-readable. A durable concurrency error looks like:
 }
 ```
 
-- `402` / budget errors — review project budgets, wallet balance, BYOK guardrails, and plan capacity
+- `402` / budget errors — review project budgets, [per-end-user budgets](../end-user-budgets/), wallet balance, BYOK guardrails, and plan capacity
 - `403` — plan entitlement blocked the action; the `details` object names the limit and the next plan
 - `429` — rate limit; retry with backoff
 
@@ -127,6 +133,7 @@ See [Rate limits & quotas](../rate-limits/).
 
 ## Related
 
+- [End-user spend budgets](../end-user-budgets/)
 - [Authentication & Activation](../authentication/)
 - [Connections / BYOK](../connections/)
 - [Deferred processing](../deferred-processing/)

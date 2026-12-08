@@ -690,6 +690,15 @@ def test_env_api_key_binds_new_checkout_to_credential_project(
     monkeypatch.setattr("hydracept.cli.init_resolver.load_session", lambda: HumanSession(
         session_token="s", csrf_token="c", principal_id="usr_1"
     ))
+    # Patch the real call site (_discard_expired_session); otherwise it reads
+    # ~/.hydracept/session.json and resolves app.hydracept.com (hydracept-ci 45765754737).
+    monkeypatch.setattr(
+        "hydracept.cli.init_resolver.fetch_session_context",
+        lambda: {
+            "identity": {"provider": "github", "account": "jklappstein", "authenticated": True},
+            "needsOnboarding": False,
+        },
+    )
     created: list[str] = []
 
     def fake_apply(*_args, **_kwargs):

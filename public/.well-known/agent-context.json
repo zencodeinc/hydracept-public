@@ -78,10 +78,37 @@
         "job.status_changed"
       ],
       "finishedStatuses": [
+        "Cancelled",
+        "Expired",
+        "Failed",
+        "Rejected",
+        "Succeeded",
         "completed",
         "failed_terminal",
-        "cancelled"
+        "cancelled",
+        "failed_retryable",
+        "blocked_budget",
+        "blocked_provider",
+        "blocked_dependency"
       ],
+      "finishedStatusesBySource": {
+        "execution": [
+          "Cancelled",
+          "Expired",
+          "Failed",
+          "Rejected",
+          "Succeeded"
+        ],
+        "workflow": [
+          "completed",
+          "failed_terminal",
+          "cancelled",
+          "failed_retryable",
+          "blocked_budget",
+          "blocked_provider",
+          "blocked_dependency"
+        ]
+      },
       "manage": {
         "disable": "POST /v1/delivery-endpoints/{endpointId}/disable",
         "list": "GET /v1/delivery-endpoints",
@@ -91,14 +118,16 @@
       "replay": "POST /v1/deliveries/{deliveryId}/replay",
       "signature": {
         "algorithm": "HMAC-SHA256",
+        "eventIdHeader": "X-Hydracept-Event-Id",
         "eventIdIsIdempotencyKey": true,
         "replayWindowSeconds": 300,
         "signatureHeader": "X-Hydracept-Signature",
+        "signatureHeaderValue": "v1=<hex>",
         "signedInput": "{timestamp}.{rawBody}",
         "timestampHeader": "X-Hydracept-Timestamp",
         "version": "v1"
       },
-      "statusMappingNote": "`current` is the workflow business state in the webhook body; read GET /v1/jobs/{jobId} for the public job status.",
+      "statusMappingNote": "`data.current` is the mutator-owned state (`data.source` is `execution` or `workflow`). Execution terminals are PascalCase; workflow terminals are snake_case. `failed_retryable` and `blocked_*` map to public `failed` (visual jobs can end in `failed_retryable` when a worker drains). `failed_retryable` can be followed by another `job.status_changed` if Hydracept re-dispatches (visual_dispatch sweep); confirm with GET /v1/jobs/{jobId} rather than treating the first terminal event as final.",
       "summary": "Subscribe a project endpoint to signed job events instead of polling. A finished job is the terminal `current` value on `job.status_changed`."
     },
     "idempotencyKeyRequired": true,
@@ -230,7 +259,8 @@
       "If the user has multiple sign-in accounts, remind them to pick the right one on the connect page.",
       "To change the automatic project binding later, run hydracept project use <project> or init --project <project>.",
       "Do not use project API credentials to modify provider connections.",
-      "Prefer durable jobs (POST /v1/capabilities/{key}/jobs) for text work that can wait. Eligible models use deferred processing at 50% of standard token rates (features.deferredProcessing on the capability descriptor). Pins stay on standard processing unless processing is deferred. Invoke and stream stay on standard processing."
+      "Prefer durable jobs (POST /v1/capabilities/{key}/jobs) for text work that can wait. Eligible models use deferred processing at 50% of standard token rates (features.deferredProcessing on the capability descriptor). Pins stay on standard processing unless processing is deferred. Invoke and stream stay on standard processing.",
+      "Meta Muse Contributor models (ids ending in -contributor, trainsOnInput=true on execution targets) let Meta use prompts and responses to improve its products. They are never managed defaults or fallbacks. Opt in only by setting preferredModel or pin.target to that model (example: meta-text:muse-spark-1.3-contributor). Quotes may list a cheaper Contributor sibling with dataUseNote; never auto-switch."
     ],
     "waitCommand": "python -m hydracept init --apply --yes --json --wait"
   },
@@ -333,6 +363,28 @@
       ],
       "family": "text",
       "features": {
+        "backgroundWindows": {
+          "appliesTo": [
+            "pinned"
+          ],
+          "available": true,
+          "optInFor": [
+            "pinned"
+          ],
+          "requiresBackground": true,
+          "serviceTier": "default",
+          "stream": false,
+          "windows": {
+            "2h": {
+              "discountBps": 3000,
+              "processing": "background_2h"
+            },
+            "8h": {
+              "discountBps": 4000,
+              "processing": "background_8h"
+            }
+          }
+        },
         "deferredProcessing": {
           "appliesTo": [
             "job_async",
@@ -709,19 +761,27 @@
       ],
       "family": "text",
       "features": {
-        "deferredProcessing": {
+        "backgroundWindows": {
           "appliesTo": [
-            "job_async",
             "pinned"
           ],
           "available": true,
-          "defaultFor": [
-            "job_async"
-          ],
-          "discountBps": 5000,
           "optInFor": [
             "pinned"
-          ]
+          ],
+          "requiresBackground": true,
+          "serviceTier": "default",
+          "stream": false,
+          "windows": {
+            "2h": {
+              "discountBps": 3000,
+              "processing": "background_2h"
+            },
+            "8h": {
+              "discountBps": 4000,
+              "processing": "background_8h"
+            }
+          }
         },
         "minimalInput": {
           "messages": [
@@ -1063,21 +1123,29 @@
       ],
       "family": "text",
       "features": {
-        "contextWindowTokens": 1050000,
-        "deferredProcessing": {
+        "backgroundWindows": {
           "appliesTo": [
-            "job_async",
             "pinned"
           ],
           "available": true,
-          "defaultFor": [
-            "job_async"
-          ],
-          "discountBps": 5000,
           "optInFor": [
             "pinned"
-          ]
+          ],
+          "requiresBackground": true,
+          "serviceTier": "default",
+          "stream": false,
+          "windows": {
+            "2h": {
+              "discountBps": 3000,
+              "processing": "background_2h"
+            },
+            "8h": {
+              "discountBps": 4000,
+              "processing": "background_8h"
+            }
+          }
         },
+        "contextWindowTokens": 1050000,
         "documentInput": "text-native",
         "longContext": true,
         "minimalInput": {
@@ -1288,7 +1356,7 @@
         "body": {
           "execution": {
             "executionConstraints": {
-              "maxCostUsd": 0.11
+              "maxCostUsd": 0.09
             },
             "executionPreference": "automatic"
           },
@@ -1312,8 +1380,8 @@
           "estimateEndpoint": "/v1/capabilities/text.reasoning.maximum.v1/estimate",
           "note": "Recommended ceiling is the exact maximum quoted for this example body, rounded up to the cent. Your own body may price differently: call /quote and set maxCostUsd at or above the quoted maximum.",
           "path": "execution.executionConstraints.maxCostUsd",
-          "quotedMaximumMicros": 110000,
-          "recommendedUsd": 0.11,
+          "quotedMaximumMicros": 90000,
+          "recommendedUsd": 0.09,
           "serverEnforced": true,
           "source": "quotedExampleBody"
         },
@@ -2969,19 +3037,27 @@
       ],
       "family": "text",
       "features": {
-        "deferredProcessing": {
+        "backgroundWindows": {
           "appliesTo": [
-            "job_async",
             "pinned"
           ],
           "available": true,
-          "defaultFor": [
-            "job_async"
-          ],
-          "discountBps": 5000,
           "optInFor": [
             "pinned"
-          ]
+          ],
+          "requiresBackground": true,
+          "serviceTier": "default",
+          "stream": false,
+          "windows": {
+            "2h": {
+              "discountBps": 3000,
+              "processing": "background_2h"
+            },
+            "8h": {
+              "discountBps": 4000,
+              "processing": "background_8h"
+            }
+          }
         },
         "minimalInput": {
           "messages": [
@@ -3306,13 +3382,15 @@
         "dimensions": {
           "allowedSizes": null,
           "catalogueMinEdge": 256,
+          "limitsSource": null,
           "maxAspectRatio": 3.0,
           "maxEdge": 3840,
           "maxPixels": 8294400,
+          "minEdge": null,
           "minPixels": 655360,
           "multipleOf": 16
         },
-        "model": "gpt-image-2",
+        "model": "gpt-image-2.6-flare",
         "provider": null,
         "sheet": {
           "alignedMinimumSquareSheet": 816,
@@ -3404,6 +3482,9 @@
             "gpt-image-2.5-sunburst": {
               "max": 32000
             },
+            "gpt-image-2.6-flare": {
+              "max": 32000
+            },
             "gpt-image-2.6-sunburst": {
               "max": 32000
             }
@@ -3419,7 +3500,7 @@
         "additionalProperties": false,
         "properties": {
           "acceptableQuality": {
-            "description": "Optional quality bar. draft selects MAI-Image-2.6-Flash. commercial selects MAI-Image-2.6. final selects gpt-image-2.6-sunburst. When more than one of budget, acceptableQuality, editFidelity, and outputType is set, the highest tier wins (gpt-image-2.6-sunburst over MAI-Image-2.6 over MAI-Image-2.6-Flash). Omitting all four selects gpt-image-2.6-sunburst. An explicit model overrides these fields.",
+            "description": "Optional quality bar. draft selects MAI-Image-2.6-Flash. commercial selects MAI-Image-2.6. final selects gpt-image-2.6-flare. When more than one of budget, acceptableQuality, editFidelity, and outputType is set, the highest tier wins (gpt-image-2.6-flare over MAI-Image-2.6 over MAI-Image-2.6-Flash). Omitting all four selects gpt-image-2.6-flare. An explicit model overrides these fields.",
             "enum": [
               "draft",
               "commercial",
@@ -3458,7 +3539,7 @@
             "type": "array"
           },
           "budget": {
-            "description": "Optional spend preference. low selects MAI-Image-2.6-Flash for bulk, drafts, and automated variations. standard selects MAI-Image-2.6 for commercial images and edits. premium selects gpt-image-2.6-sunburst for final output. When more than one of budget, acceptableQuality, editFidelity, and outputType is set, the highest tier wins (gpt-image-2.6-sunburst over MAI-Image-2.6 over MAI-Image-2.6-Flash). Omitting all four selects gpt-image-2.6-sunburst. An explicit model overrides these fields.",
+            "description": "Optional spend preference. low selects MAI-Image-2.6-Flash for bulk, drafts, and automated variations. standard selects MAI-Image-2.6 for commercial images and edits. premium selects gpt-image-2.6-flare for final output. When more than one of budget, acceptableQuality, editFidelity, and outputType is set, the highest tier wins (gpt-image-2.6-flare over MAI-Image-2.6 over MAI-Image-2.6-Flash). Omitting all four selects gpt-image-2.6-flare. An explicit model overrides these fields.",
             "enum": [
               "low",
               "standard",
@@ -3467,7 +3548,7 @@
             "type": "string"
           },
           "editFidelity": {
-            "description": "Optional edit fidelity. variation selects MAI-Image-2.6-Flash. standard selects MAI-Image-2.6. precise selects gpt-image-2.6-sunburst. When more than one of budget, acceptableQuality, editFidelity, and outputType is set, the highest tier wins (gpt-image-2.6-sunburst over MAI-Image-2.6 over MAI-Image-2.6-Flash). Omitting all four selects gpt-image-2.6-sunburst. An explicit model overrides these fields.",
+            "description": "Optional edit fidelity. variation selects MAI-Image-2.6-Flash. standard selects MAI-Image-2.6. precise selects gpt-image-2.6-flare. When more than one of budget, acceptableQuality, editFidelity, and outputType is set, the highest tier wins (gpt-image-2.6-flare over MAI-Image-2.6 over MAI-Image-2.6-Flash). Omitting all four selects gpt-image-2.6-flare. An explicit model overrides these fields.",
             "enum": [
               "variation",
               "standard",
@@ -3477,8 +3558,8 @@
           },
           "height": {
             "default": 1024,
-            "description": "Requested catalogue height. Rounded up to a multiple of 16. provider image models allow each edge up to 3840 (max 8.29MP). Open Graph 1200\u00d7630 becomes 1200\u00d7640. Provider execution may normalize; sheet cell geometry is a separate constraint.",
-            "maximum": 3840,
+            "description": "Requested catalogue height. Rounded up to a multiple of 16. Envelope maximum edge is 4096 across registered image models; the selected model may require a smaller canvas. Open Graph 1200\u00d7630 becomes 1200\u00d7640. Provider execution may normalize; sheet cell geometry is a separate constraint.",
+            "maximum": 4096,
             "minimum": 256,
             "multipleOf": 16,
             "type": "integer"
@@ -3493,14 +3574,19 @@
             "type": "string"
           },
           "model": {
-            "default": "gpt-image-2.6-sunburst",
+            "default": "gpt-image-2.6-flare",
             "description": "Image model. The default is the premium tier: final output, complex instructions, typography, SVG, and animation. Omit model and set budget, acceptableQuality, editFidelity, or outputType to select the draft, commercial, or premium tier. The enum lists every model this capability can send.",
             "enum": [
               "gpt-image-2.5-flare",
               "gpt-image-2.5-sunburst",
+              "gpt-image-2.6-flare",
               "gpt-image-2.6-sunburst",
               "MAI-Image-2.6-Flash",
               "MAI-Image-2.6",
+              "MAI-Image-2.7-Flash",
+              "MAI-Image-2.7",
+              "microsoft/mai-image-2.7/text-to-image",
+              "microsoft/mai-image-2.7/flash/text-to-image",
               "fal-ai/nano-banana",
               "gemini-nano-banana-2.1",
               "gemini-3.1-flash-image",
@@ -3512,8 +3598,13 @@
             ],
             "type": "string"
           },
+          "options": {
+            "additionalProperties": true,
+            "description": "Per-model image controls beyond size, quality and count: outputFormat, background, moderation, outputCompression, seed, negativePrompt, aspectRatio, imageSize and the model's numeric or choice controls. Which keys a model accepts, and their bounds, are published as requestOptions on the comparison competitor-options listing; a key the resolved model does not declare is rejected with 400.",
+            "type": "object"
+          },
           "outputType": {
-            "description": "Optional output. svg, animation, and typography select gpt-image-2.6-sunburst (complex instructions, vector, and motion). raster alone does not change the default. When more than one of budget, acceptableQuality, editFidelity, and outputType is set, the highest tier wins (gpt-image-2.6-sunburst over MAI-Image-2.6 over MAI-Image-2.6-Flash). Omitting all four selects gpt-image-2.6-sunburst. An explicit model overrides these fields.",
+            "description": "Optional output. svg, animation, and typography select gpt-image-2.6-flare (complex instructions, vector, and motion). raster alone does not change the default. When more than one of budget, acceptableQuality, editFidelity, and outputType is set, the highest tier wins (gpt-image-2.6-flare over MAI-Image-2.6 over MAI-Image-2.6-Flash). Omitting all four selects gpt-image-2.6-flare. An explicit model overrides these fields.",
             "enum": [
               "raster",
               "svg",
@@ -3533,6 +3624,8 @@
               "low",
               "medium",
               "high",
+              "xhigh",
+              "max",
               "auto",
               "standard"
             ],
@@ -3553,7 +3646,7 @@
               },
               "type": "object"
             },
-            "maxItems": 4,
+            "maxItems": 14,
             "type": "array"
           },
           "requestTransparentOutput": {
@@ -3648,14 +3741,29 @@
           },
           "variantCount": {
             "default": 1,
-            "maximum": 4,
+            "maximum": 10,
             "minimum": 1,
             "type": "integer"
           },
+          "variants": {
+            "additionalProperties": false,
+            "description": "Optional packing preference for multiple variants. Auto may pack eligible results into a sheet; independent requests separate generations. Use variantCount, width and height for count and size.",
+            "properties": {
+              "strategy": {
+                "default": "auto",
+                "enum": [
+                  "auto",
+                  "independent"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "width": {
             "default": 1024,
-            "description": "Requested catalogue width. Rounded up to a multiple of 16. provider image models allow each edge up to 3840 (max 8.29MP). Open Graph 1200\u00d7630 becomes 1200\u00d7640. Provider execution may normalize; sheet cell geometry is a separate constraint.",
-            "maximum": 3840,
+            "description": "Requested catalogue width. Rounded up to a multiple of 16. Envelope maximum edge is 4096 across registered image models; the selected model may require a smaller canvas. Open Graph 1200\u00d7630 becomes 1200\u00d7640. Provider execution may normalize; sheet cell geometry is a separate constraint.",
+            "maximum": 4096,
             "minimum": 256,
             "multipleOf": 16,
             "type": "integer"
@@ -3897,13 +4005,15 @@
         "dimensions": {
           "allowedSizes": null,
           "catalogueMinEdge": 256,
+          "limitsSource": null,
           "maxAspectRatio": 3.0,
           "maxEdge": 3840,
           "maxPixels": 8294400,
+          "minEdge": null,
           "minPixels": 655360,
           "multipleOf": 16
         },
-        "model": "gpt-image-2",
+        "model": "gpt-image-2.6-flare",
         "provider": null,
         "sheet": {
           "alignedMinimumSquareSheet": 816,
@@ -3959,6 +4069,9 @@
             "gpt-image-2.5-sunburst": {
               "max": 32000
             },
+            "gpt-image-2.6-flare": {
+              "max": 32000
+            },
             "gpt-image-2.6-sunburst": {
               "max": 32000
             }
@@ -3974,7 +4087,7 @@
         "additionalProperties": false,
         "properties": {
           "acceptableQuality": {
-            "description": "Optional quality bar. draft selects MAI-Image-2.6-Flash. commercial selects MAI-Image-2.6. final selects gpt-image-2.6-sunburst. When more than one of budget, acceptableQuality, editFidelity, and outputType is set, the highest tier wins (gpt-image-2.6-sunburst over MAI-Image-2.6 over MAI-Image-2.6-Flash). Omitting all four selects gpt-image-2.6-sunburst. An explicit model overrides these fields.",
+            "description": "Optional quality bar. draft selects MAI-Image-2.6-Flash. commercial selects MAI-Image-2.6. final selects gpt-image-2.6-flare. When more than one of budget, acceptableQuality, editFidelity, and outputType is set, the highest tier wins (gpt-image-2.6-flare over MAI-Image-2.6 over MAI-Image-2.6-Flash). Omitting all four selects gpt-image-2.6-flare. An explicit model overrides these fields.",
             "enum": [
               "draft",
               "commercial",
@@ -3983,7 +4096,7 @@
             "type": "string"
           },
           "budget": {
-            "description": "Optional spend preference. low selects MAI-Image-2.6-Flash for bulk, drafts, and automated variations. standard selects MAI-Image-2.6 for commercial images and edits. premium selects gpt-image-2.6-sunburst for final output. When more than one of budget, acceptableQuality, editFidelity, and outputType is set, the highest tier wins (gpt-image-2.6-sunburst over MAI-Image-2.6 over MAI-Image-2.6-Flash). Omitting all four selects gpt-image-2.6-sunburst. An explicit model overrides these fields.",
+            "description": "Optional spend preference. low selects MAI-Image-2.6-Flash for bulk, drafts, and automated variations. standard selects MAI-Image-2.6 for commercial images and edits. premium selects gpt-image-2.6-flare for final output. When more than one of budget, acceptableQuality, editFidelity, and outputType is set, the highest tier wins (gpt-image-2.6-flare over MAI-Image-2.6 over MAI-Image-2.6-Flash). Omitting all four selects gpt-image-2.6-flare. An explicit model overrides these fields.",
             "enum": [
               "low",
               "standard",
@@ -3992,7 +4105,7 @@
             "type": "string"
           },
           "editFidelity": {
-            "description": "Optional edit fidelity. variation selects MAI-Image-2.6-Flash. standard selects MAI-Image-2.6. precise selects gpt-image-2.6-sunburst. When more than one of budget, acceptableQuality, editFidelity, and outputType is set, the highest tier wins (gpt-image-2.6-sunburst over MAI-Image-2.6 over MAI-Image-2.6-Flash). Omitting all four selects gpt-image-2.6-sunburst. An explicit model overrides these fields.",
+            "description": "Optional edit fidelity. variation selects MAI-Image-2.6-Flash. standard selects MAI-Image-2.6. precise selects gpt-image-2.6-flare. When more than one of budget, acceptableQuality, editFidelity, and outputType is set, the highest tier wins (gpt-image-2.6-flare over MAI-Image-2.6 over MAI-Image-2.6-Flash). Omitting all four selects gpt-image-2.6-flare. An explicit model overrides these fields.",
             "enum": [
               "variation",
               "standard",
@@ -4001,7 +4114,7 @@
             "type": "string"
           },
           "height": {
-            "maximum": 2048,
+            "maximum": 4096,
             "minimum": 256,
             "type": "integer"
           },
@@ -4021,12 +4134,16 @@
             "type": "object"
           },
           "model": {
-            "default": "gpt-image-2.6-sunburst",
+            "default": "gpt-image-2.6-flare",
             "description": "Edit model. The default is the premium tier and is the only model that honors a mask. Draft and commercial tiers edit from the source image and reject mask requests, as do native Gemini models.",
             "enum": [
-              "gpt-image-2.6-sunburst",
+              "gpt-image-2.6-flare",
               "MAI-Image-2.6-Flash",
               "MAI-Image-2.6",
+              "MAI-Image-2.7-Flash",
+              "MAI-Image-2.7",
+              "microsoft/mai-image-2.7/text-to-image",
+              "microsoft/mai-image-2.7/flash/text-to-image",
               "gemini-nano-banana-2.1",
               "gemini-3.1-flash-image",
               "gemini-3.1-flash-lite-image",
@@ -4035,7 +4152,7 @@
             "type": "string"
           },
           "outputType": {
-            "description": "Optional output. svg, animation, and typography select gpt-image-2.6-sunburst (complex instructions, vector, and motion). raster alone does not change the default. When more than one of budget, acceptableQuality, editFidelity, and outputType is set, the highest tier wins (gpt-image-2.6-sunburst over MAI-Image-2.6 over MAI-Image-2.6-Flash). Omitting all four selects gpt-image-2.6-sunburst. An explicit model overrides these fields.",
+            "description": "Optional output. svg, animation, and typography select gpt-image-2.6-flare (complex instructions, vector, and motion). raster alone does not change the default. When more than one of budget, acceptableQuality, editFidelity, and outputType is set, the highest tier wins (gpt-image-2.6-flare over MAI-Image-2.6 over MAI-Image-2.6-Flash). Omitting all four selects gpt-image-2.6-flare. An explicit model overrides these fields.",
             "enum": [
               "raster",
               "svg",
@@ -4056,6 +4173,8 @@
               "low",
               "medium",
               "high",
+              "xhigh",
+              "max",
               "auto",
               "standard"
             ],
@@ -4117,12 +4236,12 @@
           },
           "variantCount": {
             "default": 1,
-            "maximum": 4,
+            "maximum": 10,
             "minimum": 1,
             "type": "integer"
           },
           "width": {
-            "maximum": 2048,
+            "maximum": 4096,
             "minimum": 256,
             "type": "integer"
           }
@@ -4308,6 +4427,24 @@
                 "key": "durationSeconds",
                 "kind": "measured-usage",
                 "requiredForEstimate": false
+              },
+              {
+                "display": "Native audio",
+                "key": "nativeAudio",
+                "kind": "selection",
+                "requiredForEstimate": false
+              },
+              {
+                "display": "Start and end frames",
+                "key": "startEndFrames",
+                "kind": "selection",
+                "requiredForEstimate": false
+              },
+              {
+                "display": "Video-to-video",
+                "key": "videoToVideo",
+                "kind": "selection",
+                "requiredForEstimate": false
               }
             ],
             "pricingVersion": "price_2026_10_22_actual_cost"
@@ -4338,6 +4475,24 @@
                 "key": "durationSeconds",
                 "kind": "measured-usage",
                 "requiredForEstimate": false
+              },
+              {
+                "display": "Native audio",
+                "key": "nativeAudio",
+                "kind": "selection",
+                "requiredForEstimate": false
+              },
+              {
+                "display": "Start and end frames",
+                "key": "startEndFrames",
+                "kind": "selection",
+                "requiredForEstimate": false
+              },
+              {
+                "display": "Video-to-video",
+                "key": "videoToVideo",
+                "kind": "selection",
+                "requiredForEstimate": false
               }
             ],
             "pricingVersion": "price_2026_10_22_actual_cost",
@@ -4349,7 +4504,7 @@
         }
       },
       "category": "generation",
-      "description": "Generate a short video from text, or animate one still image as the opening frame. Supply that one still as `sourceImage` (inline), one `referenceImages` entry, one `referenceArtifactIds` entry, or `startFrameArtifactId`; the alternatives are aliases for the same single opening frame.",
+      "description": "Generate a short video from text, or animate one still image as the opening frame. Supply that one still as `sourceImage` (inline), one `referenceImages` entry, one `referenceArtifactIds` entry, or `startFrameArtifactId`; the alternatives are aliases for the same single opening frame. Image conditioning is supported on provider Veo and Gemini Omni video models, fal Kling/Veo Lite pins, and Runway Gen-4.5 (`providerPin: runway-video`). End frames, video input, and masks are not supported.",
       "estimateAvailable": true,
       "execution": {
         "benchmarksHref": "/v1/capabilities/video.generate.v1/benchmarks",
@@ -4373,17 +4528,18 @@
           "9:16"
         ],
         "imageConditioning": true,
-        "maxDurationSeconds": 8,
+        "maxDurationSeconds": 15,
         "minimalInput": {
           "prompt": "Create a concise useful result."
         },
-        "nativeAudio": false,
+        "nativeAudio": true,
         "resolutions": [
           "720p",
           "1080p"
         ],
-        "startEndFrames": false,
-        "textToVideo": true
+        "startEndFrames": true,
+        "textToVideo": true,
+        "videoToVideo": true
       },
       "funding": {
         "eligible": false,
@@ -4413,12 +4569,30 @@
           },
           "durationSeconds": {
             "default": 8,
-            "maximum": 8,
-            "minimum": 1,
+            "maximum": 15,
+            "minimum": 2,
             "type": "integer"
+          },
+          "endFrameArtifactId": {
+            "description": "Optional closing still when the pinned provider supports startEndFrames.",
+            "type": "string"
           },
           "features": {
             "additionalProperties": true,
+            "properties": {
+              "imageConditioning": {
+                "type": "boolean"
+              },
+              "nativeAudio": {
+                "type": "boolean"
+              },
+              "startEndFrames": {
+                "type": "boolean"
+              },
+              "videoToVideo": {
+                "type": "boolean"
+              }
+            },
             "type": "object"
           },
           "model": {
@@ -4465,7 +4639,7 @@
               },
               "type": "object"
             },
-            "maxItems": 1,
+            "maxItems": 3,
             "type": "array"
           },
           "sourceImage": {
@@ -4485,6 +4659,14 @@
               }
             },
             "type": "object"
+          },
+          "sourceVideo": {
+            "description": "Deprecated alias of sourceVideoArtifactId.",
+            "type": "string"
+          },
+          "sourceVideoArtifactId": {
+            "description": "Source video artifact for video-to-video when the provider supports it.",
+            "type": "string"
           },
           "startFrameArtifactId": {
             "type": "string"
@@ -4576,6 +4758,24 @@
             "key": "durationSeconds",
             "kind": "measured-usage",
             "requiredForEstimate": false
+          },
+          {
+            "display": "Native audio",
+            "key": "nativeAudio",
+            "kind": "selection",
+            "requiredForEstimate": false
+          },
+          {
+            "display": "Start and end frames",
+            "key": "startEndFrames",
+            "kind": "selection",
+            "requiredForEstimate": false
+          },
+          {
+            "display": "Video-to-video",
+            "key": "videoToVideo",
+            "kind": "selection",
+            "requiredForEstimate": false
           }
         ],
         "pricingVersion": "price_2026_10_22_actual_cost",
@@ -4590,7 +4790,7 @@
         "body": {
           "execution": {
             "executionConstraints": {
-              "maxCostUsd": 0.87
+              "maxCostUsd": 0.6
             },
             "executionPreference": "automatic"
           },
@@ -4609,8 +4809,8 @@
           "estimateEndpoint": "/v1/capabilities/video.generate.v1/estimate",
           "note": "Recommended ceiling is the exact maximum quoted for this example body, rounded up to the cent. Your own body may price differently: call /quote and set maxCostUsd at or above the quoted maximum.",
           "path": "execution.executionConstraints.maxCostUsd",
-          "quotedMaximumMicros": 870000,
-          "recommendedUsd": 0.87,
+          "quotedMaximumMicros": 600000,
+          "recommendedUsd": 0.6,
           "serverEnforced": true,
           "source": "quotedExampleBody"
         },
@@ -4737,14 +4937,25 @@
           },
           "durationMs": {
             "default": 2000,
-            "maximum": 22000,
+            "maximum": 30000,
             "minimum": 100,
             "type": "integer"
           },
+          "enableLogging": {
+            "default": true,
+            "description": "Maps to provider `enable_logging`. When false, zero-retention mode is requested (enterprise-only on the provider).",
+            "type": "boolean"
+          },
+          "loop": {
+            "default": false,
+            "description": "When true, request a seamlessly looping sound effect from provider Create sound effect (`loop`).",
+            "type": "boolean"
+          },
           "modelId": {
-            "default": "eleven_text_to_sound_v2",
+            "default": "eleven_text_to_sound_v3",
             "description": "Hydracept SFX model id. This enum is the live set of executable audio.sfx.generate.v1 targets.",
             "enum": [
+              "eleven_text_to_sound_v3",
               "eleven_text_to_sound_v2"
             ],
             "type": "string"
@@ -5013,7 +5224,7 @@
         }
       },
       "category": "generation",
-      "description": "Text-to-speech. Omit `voiceId` to use the managed default voice. List selectable voices at `GET /v1/capabilities/audio.voice.generate.v1/voices`. Ogg (`audio/ogg`) by default; set `outputFormatPreference` (for example `mp3_44100_128`) to receive another supported format. The artifact media type and filename match the returned format.",
+      "description": "Text-to-speech. Omit `voiceId` to use the managed default voice. List selectable voices at `GET /v1/capabilities/audio.voice.generate.v1/voices`. Voices from the Hydracept-managed library (`GET /v1/capabilities/audio.voice.generate.v1/voices/library/inventory`) need no workspace provider credential. Ogg (`audio/ogg`) by default; set `outputFormatPreference` (for example `mp3_44100_128`) to receive another supported format. The artifact media type and filename match the returned format.",
       "estimateAvailable": true,
       "execution": {
         "benchmarksHref": "/v1/capabilities/audio.voice.generate.v1/benchmarks",
@@ -5032,6 +5243,12 @@
       ],
       "family": "audio",
       "features": {
+        "managedVoiceLibrary": {
+          "inventoryEndpoint": "/v1/capabilities/audio.voice.generate.v1/voices/library/inventory",
+          "managed": true,
+          "requiresProviderCredential": false,
+          "voiceIdForm": "platform_inventory"
+        },
         "minimalInput": {
           "text": "Example document text with a name Alice and value 42."
         },
@@ -5054,6 +5271,12 @@
               "max": 10000
             },
             "eleven_turbo_v2_5": {
+              "max": 40000
+            },
+            "eleven_v4": {
+              "max": 10000
+            },
+            "eleven_v4_turbo": {
               "max": 40000
             }
           },
@@ -5459,7 +5682,8 @@
             "default": "scribe_v2",
             "description": "Transcription model id. This enum is the live set of executable audio.transcribe.v1 targets.",
             "enum": [
-              "scribe_v2"
+              "scribe_v2",
+              "scribe_v3"
             ],
             "type": "string"
           },
@@ -5871,6 +6095,12 @@
             },
             "eleven_turbo_v2_5": {
               "max": 40000
+            },
+            "eleven_v4": {
+              "max": 10000
+            },
+            "eleven_v4_turbo": {
+              "max": 40000
             }
           },
           "max": 10000,
@@ -6182,6 +6412,12 @@
       },
       "idempotencyRequired": true,
       "inputConstraints": {
+        "finetuneId": {
+          "max": 100,
+          "measurement": "characters",
+          "overflow": "reject",
+          "semantic": true
+        },
         "prompt": {
           "byModel": {
             "music_v1": {
@@ -6200,18 +6436,30 @@
         "properties": {
           "durationMs": {
             "default": 30000,
-            "maximum": 300000,
+            "maximum": 600000,
             "minimum": 3000,
             "type": "integer"
+          },
+          "enableLogging": {
+            "default": true,
+            "description": "Maps to provider `enable_logging`. When false, zero-retention mode is requested (enterprise-only on the provider).",
+            "type": "boolean"
+          },
+          "finetuneId": {
+            "description": "Music Finetune id (`finetune_id`). A finetune belongs to the workspace that trained it, so use it with your own key (BYOK).",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
           },
           "forceInstrumental": {
             "default": true,
             "type": "boolean"
           },
           "modelId": {
-            "default": "music_v2",
+            "default": "music_v2_5",
             "description": "Hydracept music model id. This enum is the live set of executable audio.music.generate.v1 targets.",
             "enum": [
+              "music_v2_5",
               "music_v2",
               "music_v1"
             ],
@@ -6245,6 +6493,16 @@
             "additionalProperties": true,
             "description": "Optional provider-specific extensions resolved at execution time.",
             "type": "object"
+          },
+          "signWithC2pa": {
+            "default": false,
+            "description": "Maps to `sign_with_c2pa`: sign the song with C2PA content credentials. Applies to MP3 output only.",
+            "type": "boolean"
+          },
+          "storeForInpainting": {
+            "default": false,
+            "description": "Maps to `store_for_inpainting`: the music provider keeps the generated song so its sections can be edited later.",
+            "type": "boolean"
           },
           "variantCount": {
             "default": 1,
@@ -6447,11 +6705,11 @@
           "pricing": {
             "authoritativeForExecution": false,
             "billingCurrency": "USD",
-            "display": "Varies by model and mesh profile. Optional /quote preview; the API seals pricing at job admission.",
+            "display": "Meshy bills 20 credits for multi-image geometry and 10 more for texturing (every mesh profile textures by default), plus a 5-credit surcharge for the Ultra geometry pass. Optional /quote preview; the API seals pricing at job admission. Estimated at $0.02029 per credit, plus the standard managed service fee; /quote returns the exact amount for your parameters.",
             "estimateEndpoint": "/v1/capabilities/model.generate.3d.v1/estimate",
             "estimateRequired": false,
             "examples": [],
-            "mode": "fixed",
+            "mode": "metered",
             "pricingContext": "catalog_default",
             "pricingFactors": [
               {
@@ -6699,11 +6957,11 @@
         "authoritativeForExecution": false,
         "billable": true,
         "billingCurrency": "USD",
-        "display": "Varies by model and mesh profile. Optional /quote preview; the API seals pricing at job admission.",
+        "display": "Meshy bills 20 credits for multi-image geometry and 10 more for texturing (every mesh profile textures by default), plus a 5-credit surcharge for the Ultra geometry pass. Optional /quote preview; the API seals pricing at job admission. Estimated at $0.02029 per credit, plus the standard managed service fee; /quote returns the exact amount for your parameters.",
         "estimateEndpoint": "/v1/capabilities/model.generate.3d.v1/estimate",
         "estimateRequired": false,
         "examples": [],
-        "mode": "fixed",
+        "mode": "metered",
         "pricingContext": "catalog_default",
         "pricingFactors": [
           {
@@ -6731,7 +6989,7 @@
         "body": {
           "execution": {
             "executionConstraints": {
-              "maxCostUsd": 0.27
+              "maxCostUsd": 0.65
             },
             "executionPreference": "automatic"
           },
@@ -6752,8 +7010,8 @@
           "estimateEndpoint": "/v1/capabilities/model.generate.3d.v1/estimate",
           "note": "Recommended ceiling is the exact maximum quoted for this example body, rounded up to the cent. Your own body may price differently: call /quote and set maxCostUsd at or above the quoted maximum.",
           "path": "execution.executionConstraints.maxCostUsd",
-          "quotedMaximumMicros": 270000,
-          "recommendedUsd": 0.27,
+          "quotedMaximumMicros": 650000,
+          "recommendedUsd": 0.65,
           "serverEnforced": true,
           "source": "quotedExampleBody"
         },
@@ -6800,11 +7058,11 @@
           "pricing": {
             "authoritativeForExecution": false,
             "billingCurrency": "USD",
-            "display": "Includes turnaround generation plus mesh. Varies by model and mesh profile. Optional /quote preview; the API seals pricing at job admission.",
+            "display": "Includes turnaround generation (image rate card) plus the mesh: Meshy bills 20 credits for multi-image geometry and 10 more for texturing, plus a 5-credit surcharge for the Ultra geometry pass. Estimated at $0.02029 per credit, plus the standard managed service fee; /quote returns the exact amount for your parameters.",
             "estimateEndpoint": "/v1/capabilities/model.generate.3d.from-image.v1/estimate",
             "estimateRequired": false,
             "examples": [],
-            "mode": "fixed",
+            "mode": "metered",
             "pricingContext": "catalog_default",
             "pricingFactors": [
               {
@@ -6881,6 +7139,9 @@
               "max": 32000
             },
             "gpt-image-2.5-sunburst": {
+              "max": 32000
+            },
+            "gpt-image-2.6-flare": {
               "max": 32000
             },
             "gpt-image-2.6-sunburst": {
@@ -7067,11 +7328,11 @@
         "authoritativeForExecution": false,
         "billable": true,
         "billingCurrency": "USD",
-        "display": "Includes turnaround generation plus mesh. Varies by model and mesh profile. Optional /quote preview; the API seals pricing at job admission.",
+        "display": "Includes turnaround generation (image rate card) plus the mesh: Meshy bills 20 credits for multi-image geometry and 10 more for texturing, plus a 5-credit surcharge for the Ultra geometry pass. Estimated at $0.02029 per credit, plus the standard managed service fee; /quote returns the exact amount for your parameters.",
         "estimateEndpoint": "/v1/capabilities/model.generate.3d.from-image.v1/estimate",
         "estimateRequired": false,
         "examples": [],
-        "mode": "fixed",
+        "mode": "metered",
         "pricingContext": "catalog_default",
         "pricingFactors": [
           {
@@ -7099,7 +7360,7 @@
         "body": {
           "execution": {
             "executionConstraints": {
-              "maxCostUsd": 0.31
+              "maxCostUsd": 0.74
             },
             "executionPreference": "automatic"
           },
@@ -7118,8 +7379,8 @@
           "estimateEndpoint": "/v1/capabilities/model.generate.3d.from-image.v1/estimate",
           "note": "Recommended ceiling is the exact maximum quoted for this example body, rounded up to the cent. Your own body may price differently: call /quote and set maxCostUsd at or above the quoted maximum.",
           "path": "execution.executionConstraints.maxCostUsd",
-          "quotedMaximumMicros": 310000,
-          "recommendedUsd": 0.31,
+          "quotedMaximumMicros": 740000,
+          "recommendedUsd": 0.74,
           "serverEnforced": true,
           "source": "quotedExampleBody"
         },
@@ -7792,7 +8053,7 @@
         "oneShot": true,
         "projectLocalRequired": false,
         "selection": "managed",
-        "supportsExplicitTarget": false,
+        "supportsExplicitTarget": true,
         "targetsHref": "/v1/capabilities/compute.evaluate.v1/execution-targets",
         "trialEligible": false
       },
@@ -8141,19 +8402,27 @@
       ],
       "family": "text",
       "features": {
-        "deferredProcessing": {
+        "backgroundWindows": {
           "appliesTo": [
-            "job_async",
             "pinned"
           ],
           "available": true,
-          "defaultFor": [
-            "job_async"
-          ],
-          "discountBps": 5000,
           "optInFor": [
             "pinned"
-          ]
+          ],
+          "requiresBackground": true,
+          "serviceTier": "default",
+          "stream": false,
+          "windows": {
+            "2h": {
+              "discountBps": 3000,
+              "processing": "background_2h"
+            },
+            "8h": {
+              "discountBps": 4000,
+              "processing": "background_8h"
+            }
+          }
         },
         "inputMediaTypes": [
           "image/png",
@@ -8507,6 +8776,28 @@
       ],
       "family": "text",
       "features": {
+        "backgroundWindows": {
+          "appliesTo": [
+            "pinned"
+          ],
+          "available": true,
+          "optInFor": [
+            "pinned"
+          ],
+          "requiresBackground": true,
+          "serviceTier": "default",
+          "stream": false,
+          "windows": {
+            "2h": {
+              "discountBps": 3000,
+              "processing": "background_2h"
+            },
+            "8h": {
+              "discountBps": 4000,
+              "processing": "background_8h"
+            }
+          }
+        },
         "batchTranslation": true,
         "deferredProcessing": {
           "appliesTo": [
@@ -9958,19 +10249,27 @@
       ],
       "family": "text",
       "features": {
-        "deferredProcessing": {
+        "backgroundWindows": {
           "appliesTo": [
-            "job_async",
             "pinned"
           ],
           "available": true,
-          "defaultFor": [
-            "job_async"
-          ],
-          "discountBps": 5000,
           "optInFor": [
             "pinned"
-          ]
+          ],
+          "requiresBackground": true,
+          "serviceTier": "default",
+          "stream": false,
+          "windows": {
+            "2h": {
+              "discountBps": 3000,
+              "processing": "background_2h"
+            },
+            "8h": {
+              "discountBps": 4000,
+              "processing": "background_8h"
+            }
+          }
         },
         "minimalInput": {
           "messages": [
@@ -10215,19 +10514,27 @@
       ],
       "family": "text",
       "features": {
-        "deferredProcessing": {
+        "backgroundWindows": {
           "appliesTo": [
-            "job_async",
             "pinned"
           ],
           "available": true,
-          "defaultFor": [
-            "job_async"
-          ],
-          "discountBps": 5000,
           "optInFor": [
             "pinned"
-          ]
+          ],
+          "requiresBackground": true,
+          "serviceTier": "default",
+          "stream": false,
+          "windows": {
+            "2h": {
+              "discountBps": 3000,
+              "processing": "background_2h"
+            },
+            "8h": {
+              "discountBps": 4000,
+              "processing": "background_8h"
+            }
+          }
         },
         "minimalInput": {
           "messages": [
@@ -10492,7 +10799,7 @@
       "bootstrap-session.json"
     ]
   },
-  "contentHash": "ac3ac0cf77f5a269ff62af87697efcf790cdd08af85ddb8e43a990201143bed0",
+  "contentHash": "805aff22fed6582a39c8c945084a2befe57f16b68cda4a09eb048fcdf1c74cf5",
   "credentialSafety": {
     "browserAlternative": "Open interaction_required.action.url; then run python -m hydracept init --apply --yes --json --wait",
     "multiAccountHint": "If the user has multiple GitHub or Google accounts, tell them to pick the correct account on the connect page (Use a different account if needed).",
@@ -11202,11 +11509,25 @@
         "hydracept_run",
         "hydracept_submit_job",
         "hydracept_workspace_status"
+      ],
+      "vscodeDirectory": [
+        "hydracept_cancel_job",
+        "hydracept_capabilities",
+        "hydracept_download_artifact",
+        "hydracept_get_receipt",
+        "hydracept_job_status",
+        "hydracept_jobs_find",
+        "hydracept_quote_capability",
+        "hydracept_resolve_capability",
+        "hydracept_run",
+        "hydracept_submit_job",
+        "hydracept_workspace_status"
       ]
     },
     "toolsBySurfaceNotes": {
       "claudeDirectory": "Matches POST /mcp/claude tools/list after OAuth (Bearer access token; unauthenticated requests receive 401). Omits media and adapter-native tools. Managed billing hosted tools appear in tools/list when managed MCP billing is enabled on the host.",
-      "stdio": "Matches the in-repo stdio tool registry used to build agent-context. Published PyPI hydracept 0.5.1 still registers estimate_capability via python -m hydracept mcp serve; the in-repo registry omits it from mcp.tools and toolsBySurface.stdio here."
+      "stdio": "Matches the in-repo stdio tool registry used to build agent-context. Published PyPI hydracept 0.5.1 still registers estimate_capability via python -m hydracept mcp serve; the in-repo registry omits it from mcp.tools and toolsBySurface.stdio here.",
+      "vscodeDirectory": "Matches POST /mcp/vscode tools/list after OAuth. Same eleven-tool compact lifecycle as hostedCompact (resolve \u2192 quote \u2192 run/submit \u2192 status \u2192 receipt), with directory modality policy denying image/video/audio/3D. Distinct from claudeDirectory's 21-tool full directory packet."
     }
   },
   "missingCapabilities": {

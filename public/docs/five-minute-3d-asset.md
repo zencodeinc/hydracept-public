@@ -58,6 +58,8 @@ JOB_JSON=$(curl -sS -X POST \
 
 Poll `GET /v1/jobs/{jobId}` until the status is `succeeded`, then fetch the receipt for GLB artifact download paths.
 
+`imageModel` and `meshModel` are optional. When you omit them, the turnaround views use the OpenAI image default and the mesh uses the Meshy default from the model catalog (currently GPT Image 2.6 Flare and Meshy 7.1). `GET /v1/capabilities` lists the selectable ids.
+
 By default, public jobs **auto-approve** the turnaround sheet and continue straight to Meshy. Set `"requireTurnaroundApproval": true` when you want a review pause (Hydracept Studio / panels use this path).
 
 ## 4. Path B — turnaround views to GLB

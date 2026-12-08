@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Hydracept Public API",
-    "version": "0.5.4",
+    "version": "0.5.6",
     "x-hydracept-caller-context-limits": {
       "metadataMaxBytes": {
         "value": 16384,
@@ -112,6 +112,195 @@
           "human_session",
           "panel_session"
         ],
+        "x-hydracept-client-codegen": true,
+        "security": [
+          {
+            "HydraceptApiKey": []
+          }
+        ]
+      }
+    },
+    "/v1/capabilities/audio.voice.generate.v1/voices/library/inventory": {
+      "get": {
+        "tags": [
+          "public_api",
+          "external",
+          "voice-catalog"
+        ],
+        "summary": "Search Hydracept-managed voices",
+        "description": "Search the Hydracept-owned voice inventory. Every voice returned is importable on the platform credential, so it synthesises with no workspace provider credential. Serviced from the inventory table: no provider call, no credential.",
+        "operationId": "search_managed_voice_inventory_v1_capabilities_audio_voice_generate_v1_voices_library_inventory_get",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 24,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Search Managed Voice Inventory V1 Capabilities Audio Voice Generate V1 Voices Library Inventory Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/PublicValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "403": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "429": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "500": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "503": {
+            "$ref": "#/components/responses/PublicError"
+          }
+        },
+        "x-hydracept-surface": "public_api",
+        "x-hydracept-auth": [
+          "service_principal",
+          "human_session",
+          "panel_session"
+        ],
+        "x-hydracept-client-codegen": true,
+        "security": [
+          {
+            "HydraceptApiKey": []
+          }
+        ]
+      }
+    },
+    "/v1/capabilities/audio.voice.generate.v1/voices/library/{action}": {
+      "post": {
+        "tags": [
+          "public_api",
+          "external",
+          "voice-catalog"
+        ],
+        "summary": "Search, compare or resolve voice library entries",
+        "operationId": "voice_library_v1_capabilities_audio_voice_generate_v1_voices_library__action__post",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "search",
+                "similar",
+                "add"
+              ],
+              "type": "string",
+              "title": "Action"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Voice Library V1 Capabilities Audio Voice Generate V1 Voices Library  Action  Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/PublicValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "403": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "404": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "429": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "500": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "503": {
+            "$ref": "#/components/responses/PublicError"
+          }
+        },
+        "x-hydracept-surface": "public_api",
+        "x-hydracept-auth": "service_principal",
         "x-hydracept-client-codegen": true,
         "security": [
           {
@@ -6684,6 +6873,7 @@
           "commercial"
         ],
         "summary": "List Org Projects",
+        "description": "Projects in one organization.\n\n``items`` keeps the legacy bare-list shape, but the read is bounded: an\norganization accumulates a project per product scope, and \"all of them\" is\nnot a page. Callers that need more walk ``offset``.",
         "operationId": "list_org_projects_v1_organizations__org_id__projects_get",
         "parameters": [
           {
@@ -6693,6 +6883,35 @@
             "schema": {
               "type": "string",
               "title": "Org Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 500,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
             }
           }
         ],
@@ -10401,6 +10620,16 @@
               }
             ],
             "title": "Expiresinseconds"
+          },
+          "endUserBudget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EndUserBudgetApiKeyBinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -10962,6 +11191,19 @@
               }
             ]
           },
+          "endUserId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enduserid",
+            "description": "Opaque customer-owned sub-tenant identifier. Never authenticated, resolved to a person, sent to a provider, or logged. Required when the project has an active end-user budget policy unless that policy disables the requirement."
+          },
           "context": {
             "$ref": "#/components/schemas/CapabilityContext"
           },
@@ -11147,6 +11389,19 @@
                 "type": "null"
               }
             ]
+          },
+          "endUserId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enduserid",
+            "description": "Opaque customer-owned sub-tenant identifier. Never authenticated, resolved to a person, sent to a provider, or logged. Required when the project has an active end-user budget policy unless that policy disables the requirement."
           },
           "context": {
             "$ref": "#/components/schemas/CapabilityContext"
@@ -12155,6 +12410,197 @@
         },
         "type": "object",
         "title": "DeliveryEndpointUpdate"
+      },
+      "EndUserBudgetApiKeyBinding": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/EndUserBudgetApiKeyMode",
+            "default": "pass_through"
+          },
+          "endUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enduserid"
+          },
+          "policyId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policyid"
+          }
+        },
+        "type": "object",
+        "title": "EndUserBudgetApiKeyBinding",
+        "description": "Optional budget binding on a scoped API key. ``None`` keeps today's behaviour."
+      },
+      "EndUserBudgetApiKeyMode": {
+        "type": "string",
+        "enum": [
+          "pass_through",
+          "pinned",
+          "required"
+        ],
+        "title": "EndUserBudgetApiKeyMode"
+      },
+      "EndUserBudgetReceiptBlock": {
+        "properties": {
+          "budgetId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budgetid"
+          },
+          "windowKind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Windowkind"
+          },
+          "ceilingMicros": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ceilingmicros"
+          },
+          "spentMicrosBefore": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spentmicrosbefore"
+          },
+          "spentMicrosAfter": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spentmicrosafter"
+          },
+          "reservedMicrosAfter": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reservedmicrosafter"
+          },
+          "remainingMicros": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remainingmicros"
+          },
+          "exhausted": {
+            "type": "boolean",
+            "title": "Exhausted",
+            "default": false
+          },
+          "absorbedMicros": {
+            "type": "integer",
+            "title": "Absorbedmicros",
+            "default": 0
+          },
+          "billingMode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billingmode"
+          },
+          "wouldExceed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wouldexceed"
+          },
+          "budgetConfigured": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budgetconfigured"
+          },
+          "requireEndUserId": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requireenduserid"
+          },
+          "enforced": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enforced"
+          }
+        },
+        "type": "object",
+        "title": "EndUserBudgetReceiptBlock",
+        "description": "Receipt projection. Never carries the raw ``endUserId`` by default.\n\n``spentMicros`` here is a slice of the receipt's customer charge, not an\nadditional charge; reports must sum one or the other, never both."
       },
       "EnvironmentPatch": {
         "properties": {
@@ -13751,6 +14197,16 @@
               }
             ],
             "title": "Actualchargemicros"
+          },
+          "endUserBudget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EndUserBudgetReceiptBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -13975,6 +14431,22 @@
               }
             ],
             "title": "Fallbackreason"
+          },
+          "trainsOnInput": {
+            "type": "boolean",
+            "title": "Trainsoninput",
+            "default": false
+          },
+          "dataUseNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datausenote"
           }
         },
         "type": "object",
@@ -14208,6 +14680,33 @@
             },
             "type": "array",
             "title": "Voices"
+          },
+          "credentialMode": {
+            "type": "string",
+            "enum": [
+              "byok",
+              "managed",
+              "curated",
+              "unknown"
+            ],
+            "title": "Credentialmode",
+            "default": "unknown"
+          },
+          "credentialDegraded": {
+            "type": "boolean",
+            "title": "Credentialdegraded",
+            "default": false
+          },
+          "credentialDegradedReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credentialdegradedreason"
           }
         },
         "type": "object",
@@ -14260,6 +14759,13 @@
               }
             ],
             "title": "Previewurl"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Labels"
           }
         },
         "type": "object",
@@ -15682,6 +16188,22 @@
           "providerPin": {
             "type": "string",
             "title": "Providerpin"
+          },
+          "preferredModel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferredmodel"
+          },
+          "options": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Options"
           }
         },
         "type": "object",
@@ -16207,6 +16729,18 @@
           },
           "execution": {
             "$ref": "#/components/schemas/CapabilityExecutionOptions"
+          },
+          "endUserId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enduserid"
           }
         },
         "additionalProperties": false,
@@ -17391,6 +17925,22 @@
             "type": "boolean",
             "title": "Substituted",
             "default": false
+          },
+          "trainsOnInput": {
+            "type": "boolean",
+            "title": "Trainsoninput",
+            "default": false
+          },
+          "dataUseNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datausenote"
           }
         },
         "type": "object",
@@ -18338,6 +18888,23 @@
             "default": false,
             "title": "Readerdelivery",
             "type": "boolean"
+          },
+          "trainsOnInput": {
+            "default": false,
+            "title": "Trainsoninput",
+            "type": "boolean"
+          },
+          "dataUseNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Datausenote"
           }
         },
         "required": [

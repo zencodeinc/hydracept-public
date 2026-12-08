@@ -32,6 +32,7 @@ skills:
   - hydracept-setup
   - hydracept-smoke
   - hydracept-image
+  - hydracept-media
   - hydracept-sheet
 hosts:
   - cursor

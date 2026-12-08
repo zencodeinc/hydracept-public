@@ -11,7 +11,7 @@ Full documentation: https://hydracept.com/llms-full.txt
 - Plugin id: hydracept-agent-plugin
 - In a git checkout: python -m hydracept init --apply --yes --json (binds stdio MCP). Init may reuse an existing GitHub (`gh`) or Google Cloud (`gcloud`) user login, or HYDRACEPT_API_KEY, instead of opening a browser — see docs/authentication. Reload MCP once. Do not copy the workspace key into Plugins → Configure.
 - Stdio MCP (coding-agent default): python -m hydracept mcp serve
-- Hydracept panel (PyPI hydracept >= 0.5.4): one MCP App ui://hydracept/app.html; seven states, not seven iframes
+- Hydracept panel (PyPI hydracept >= 0.5.6): one MCP App ui://hydracept/app.html; seven states, not seven iframes
 - Hosted MCP (API key, full/compact catalog): https://api.hydracept.com/mcp
 - Official MCP Registry remote (com.hydracept/hydracept): https://api.hydracept.com/mcp/claude (OAuth DCR+PKCE; a Hydracept API key is rejected). Setup: https://hydracept.com/mcp-registry/
 - Claude directory: https://api.hydracept.com/mcp/claude (OAuth; a Hydracept API key is rejected). Setup: https://hydracept.com/claude/
@@ -34,7 +34,7 @@ Hydracept is a public API for software teams and coding agents to discover, quot
 Hydracept is a public API for discovery, quotes, execution, durable jobs, artifacts, receipts, and budgets. BYOK is 0% Hydracept fee; managed billing is provider cost plus 6%. Eligible durable text jobs can use deferred processing at 50% of standard token rates. Games and media are common examples, not the whole product. Hydracept is not a runtime game-engine inference plugin.
 
 ## Client release
-- Current published client: 0.5.4 (PyPI hydracept, npm @hydracept/sdk, NuGet Hydracept.Client)
+- Current published client: 0.5.6 (PyPI hydracept, npm @hydracept/sdk, NuGet Hydracept.Client)
 - Migration guide: https://docs.hydracept.com/migrating-0.5.0/
 - Stream invoke SSE: GET /v1/executions/{executionId}/events (clients < 0.5.0 hit LEGACY_ROUTE_REMOVED on removed routes)
 
@@ -62,6 +62,12 @@ Hosted MCP: https://api.hydracept.com/mcp (compact default for new keys; use /mc
 - Discover: features.deferredProcessing on GET /v1/capabilities/{key}
 - Default on job_async text jobs. Pins stay standard unless processing: deferred. Invoke and stream stay standard.
 - Docs: https://docs.hydracept.com/deferred-processing/
+
+## Meta Muse Contributor (trainsOnInput)
+- Some Meta Muse Spark model ids end in -contributor. trainsOnInput=true on GET /v1/capabilities/{key}/execution-targets means Meta may use prompts and responses to improve its products.
+- Off by default: never a managed route default or sealed fallback. Opt in only by preferredModel or pin.target naming that model (example: meta-text:muse-spark-1.3-contributor).
+- Receipts record the model that ran plus route.trainsOnInput / route.dataUseNote. Quotes may list a cheaper Contributor sibling with dataUseNote; never auto-switch.
+- Also in GET /v1/agent-context bootstrap rules and MCP server instructions.
 
 ## One-shot use
 Do not assume Hydracept requires repeated usage to be worthwhile.
@@ -175,8 +181,9 @@ Bootstrap: python -m hydracept init --apply --yes --json
 ## Exact execution targets
 - Pin one provider and model: `"pin": {"target": "provider:model"}` on invoke or a durable job. Hydracept does not substitute; an unknown, ineligible, or unavailable target fails instead of running another model.
 - Pin support is limited to text.* capabilities today; other capability keys reject pin.target with 422 target_pin_unsupported, even when execution-targets lists models
-- Discover pinnable targets: GET /v1/capabilities/{key}/execution-targets (`id`, `eligible`, `availableNow`); check execution.supportsExplicitTarget first
+- Discover pinnable targets: GET /v1/capabilities/{key}/execution-targets (`id`, `eligible`, `availableNow`, `trainsOnInput`, `dataUseNote`); check execution.supportsExplicitTarget first
 - The result reports `resolvedProvider` / `resolvedModel` / `servedCandidateId`; the receipt reports `route.routingPolicy: target_exact` and `targetRouting.substituted: false`
+- When trainsOnInput is true, naming that target is the data-use opt-in; managed routing never selects it automatically.
 - Docs: https://docs.hydracept.com/capabilities/
 
 ## Moderation and data classification
@@ -203,7 +210,7 @@ Hydracept is an execution control plane for software teams and coding agents tha
 
 Discover capabilities, submit invoke or durable jobs, track progress, download artifacts, and keep a receipt for every run. BYOK is 0% Hydracept fee; managed inference is provider price + 6%. Eligible durable text jobs use deferred processing at 50% of standard token rates.
 
-**Current client release: 0.5.4** (see [Migrating to 0.5.0](./migrating-0.5.0/) if you are below 0.5.0).
+**Current client release: 0.5.6** (see [Migrating to 0.5.0](./migrating-0.5.0/) if you are below 0.5.0).
 
 ## 5-minute path
 
@@ -318,8 +325,10 @@ curl -sS -X POST \
 The response contains `typedOutput` as a string matching the descriptor's
 `outputSchemas.text`, plus `executionId`, `receiptId`, `resolvedProvider`, and
 `resolvedModel`. Reusing the same `idempotencyKey` returns the same execution and
-receipt instead of charging again. Use `GET /v1/public/receipts/{receiptId}` to
-retrieve the receipt.
+receipt instead of charging again. Fetch the receipt with the same key from
+`GET /v1/jobs/{executionId}/receipt`. Public, unauthenticated verification at
+`GET /v1/public/receipts/rcpt_{jobId}` exists only after the project and the job opt in
+(see [Export provenance](./export-provenance/)); it is off by default.
 
 For image production (Sheet & Slice, transparent output, variants), see [Image production](./image-production/).
 
@@ -565,6 +574,8 @@ JOB_JSON=$(curl -sS -X POST \
 ```
 
 Poll `GET /v1/jobs/{jobId}` until the status is `succeeded`, then fetch the receipt for GLB artifact download paths.
+
+`imageModel` and `meshModel` are optional. When you omit them, the turnaround views use the OpenAI image default and the mesh uses the Meshy default from the model catalog (currently GPT Image 2.6 Flare and Meshy 7.1). `GET /v1/capabilities` lists the selectable ids.
 
 By default, public jobs **auto-approve** the turnaround sheet and continue straight to Meshy. Set `"requireTurnaroundApproval": true` when you want a review pause (Hydracept Studio / panels use this path).
 
@@ -1154,13 +1165,39 @@ List other selectable voices with `GET /v1/capabilities/audio.voice.generate.v1/
 
 Audio model ids are enumerable from each capability: `GET /v1/capabilities/{capabilityKey}` returns
 `inputSchema.properties.modelId.enum`. Use one of those ids as `modelId`; a provider model name that is not in
-the list is not executable. The canonical values are `eleven_text_to_sound_v2` for SFX; `eleven_v4` (default),
-`eleven_multilingual_v2`, `eleven_turbo_v2_5`, and `eleven_flash_v2_5` for voice; and `music_v2` (default) and
-`music_v1` for music.
+the list is not executable. The canonical values are `eleven_text_to_sound_v3` (default) and
+`eleven_text_to_sound_v2` for SFX; `eleven_v4` (default), `eleven_multilingual_v2`, `eleven_turbo_v2_5`, and
+`eleven_flash_v2_5` for voice; and `music_v2_5` (default), `music_v2`, and `music_v1` for music.
 
-`image.generate.v1` width and height snap up to multiples of 16 (Open Graph 1200×630 becomes 1200×640).
+`audio.sfx.generate.v1` defaults to ElevenLabs SFX v3 (`eleven_text_to_sound_v3`), which follows prompts with
+several instructions more closely and handles music or vocals in a prompt better than v2. Set `loop: true` for a
+sound effect that loops seamlessly, and `enableLogging: false` to request the provider's zero-retention mode
+(enterprise ElevenLabs accounts only). Sound effects are 0.5–30 seconds.
+
+`audio.music.generate.v1` defaults to ElevenLabs Music v2.5 (`music_v2_5`). Songs are 3 seconds to 10 minutes
+(`durationMs`), with prompts up to 4,100 characters. Optional inputs map to ElevenLabs Compose music:
+`forceInstrumental`, `finetuneId` (a Music Finetune from your own ElevenLabs workspace, so use it with BYOK),
+`storeForInpainting`, `signWithC2pa` (MP3 output only), and `enableLogging`.
+
+### Model deprecations
+
+Hydracept follows each provider's shutdown dates. Defaults never point at a deprecated model, and a deprecated
+model stays pinnable as `modelId` or `model` only until its shutdown date.
+
+| Model | Shutdown | Use instead |
+| --- | --- | --- |
+| `music_v1` | Jan 31, 2027 | `music_v2_5` |
+| `gpt-image-2` | Feb 10, 2027 | `gpt-image-2.6-flare` |
+| `eleven_text_to_sound_v2` | Mar 1, 2027 | `eleven_text_to_sound_v3` |
+
+`image.generate.v1` and `image.edit.v1` default to OpenAI GPT Image 2.6 Flare (`gpt-image-2.6-flare`).
+Game-asset routes use the same Flare primary with `gpt-image-2.5-flare` as backup.
+`gpt-image-2.6-sunburst` (precision) and `gpt-image-2.5-sunburst` are also selectable. `image.generate.v1` width and height snap up to multiples of 16
+(Open Graph 1200×630 becomes 1200×640).
 
 3D capabilities (`model.generate.3d.v1`, `model.generate.3d.from-image.v1`) run on Meshy. Use `model.generate.3d.v1` when you have turnaround view artifacts; use `model.generate.3d.from-image.v1` to chain OpenAI turnaround generation from a single concept image. See [5-minute 3D asset](../five-minute-3d-asset/).
+
+Meshy retexture (preview; its capability key and full input schema are in `GET /v1/capabilities`) generates new textures for an existing 3D model. Supply the model as an owned artifact (`inputArtifactId`), a public `modelUrl`, a Meshy `inputTaskId`, or a GLB in `modelFile`, plus exactly one style input: `stylePrompt` (up to 800 characters), one style image (`styleImageArtifactId` or `styleImageFile`), or one to four views of the object (`styleImageArtifactIds` or `styleImageFiles`, first is the front). Multi-view styles need `meshy-7` or `meshy-n1`. Set `keepOriginalUv: true` to reuse the model's UV layout. Meshy bills 10 credits per retexture, 15 for 8K textures.
 
 `decision.evaluate.v1` evaluates structured state against typed questions. Send `state` (text, object, or array) and `questions`. Each question is `boolean`, `choice`, or `score`. Do not send `model` or chat `messages`; the sealed route selects the model. Output tokens are reported and priced at zero. Sync invoke and durable jobs are both available.
 
@@ -1200,7 +1237,7 @@ Examples:
 - `audio.sfx.generate.v1` prompt: 450 characters, `overflow: reject`
 - `audio.voice.generate.v1` text: 10,000 characters for Multilingual v2; 40,000 for Flash/Turbo v2.5
 - `audio.music.generate.v1` prompt: 4,100 characters
-- `image.generate.v1` prompt: 32,000 characters for GPT Image 1/2 (`byModel`)
+- `image.generate.v1` prompt: 32,000 characters for GPT Image 2, 2.5, and 2.6 models (`byModel`)
 
 See [Errors](../errors/).
 
@@ -1215,6 +1252,534 @@ The public OpenAPI document is the API contract for external integrations:
 [https://hydracept.com/openapi/hydracept-v1.json](https://hydracept.com/openapi/hydracept-v1.json)
 
 Use that public spec as the source of truth for integrations.
+
+## Capability reference
+URL: https://docs.hydracept.com/capability-reference/
+
+<!-- Generated by scripts/generate_capability_reference.py. Do not edit by hand. -->
+
+# Capability reference
+
+Every capability the anonymous public catalog advertises, rendered from the same projection as `GET /v1/capabilities`. The live endpoint is authoritative: this page is a crawlable snapshot and may lag a deploy by one build.
+
+Resolve from intent first. An agent should pass the user's words to `resolve_capability` (MCP) or `POST /v1/capabilities/resolve` rather than pick a key from this page by memory. Then quote if needed and run:
+
+```text
+GET /v1/capabilities -> POST /v1/capabilities/resolve -> POST /v1/capabilities/{key}/jobs
+```
+
+`executionModes` is the transport contract: `invoke_sync` / `invoke_stream` use `POST /v1/capabilities/{key}/invoke`, and `job_async` uses `POST /v1/capabilities/{key}/jobs` followed by `GET /v1/jobs/{jobId}`. The CLI form below selects the transport for you.
+
+Each section carries the **required input fields** and a minimal `request.json` derived from the platform's own request template. That body is a starting point, not a full schema — read the capability descriptor for optional fields, constraints, and pricing factors.
+
+## At a glance
+
+| Capability | What it does | Transport | Output | Required input |
+| --- | --- | --- | --- | --- |
+| `3d.render_reference.v1` | Turn an immutable GLB into an immediately inspectable model-review sheet and deterministic 2D references. | job_async | artifact (model/gltf-binary) | source |
+| `audio.music.generate.v1` | Generate music. | job_async | artifact (audio/ogg) | prompt |
+| `audio.sfx.generate.v1` | Generate sound effects. | job_async | artifact (audio/ogg) | prompt |
+| `audio.transcribe.v1` | Convert a bounded audio clip into text. | job_async | artifact (audio/ogg) | audio |
+| `audio.voice.generate.v1` | Text-to-speech. | job_async | artifact (audio/ogg) | text |
+| `audio.voice.speak.v1` | Synthesize speech and deliver audio incrementally as it is produced, rather than waiting for a complete file. | job_async | artifact (audio/ogg) | text |
+| `compute.evaluate.v1` | Deterministic decimal calculator for agents. | invoke_sync | text (text/plain) | expression |
+| `decision.evaluate.v1` | Evaluate structured state against typed boolean, choice, and score questions. | invoke_sync, job_async | structured (application/json) | state, questions |
+| `domain.pricing.v1` | List default registration, renewal, and transfer prices by TLD. | invoke_sync | structured (application/json) | - |
+| `domain.search.v1` | Look up domain availability and first-year/renewal pricing only. | invoke_sync | structured (application/json) | domain |
+| `image.edit.v1` | In-place edit of a source PNG. | job_async | artifact (image/png) | prompt, sourceImage |
+| `image.generate.v1` | Generate images from text prompts. | job_async | artifact (image/png) | prompt |
+| `model.generate.3d.from-image.v1` | Turn a concept image into turnaround views and a GLB mesh (image-to-mesh pipeline). | job_async | artifact (model/gltf-binary) | baseArtifactId |
+| `model.generate.3d.v1` | Generate a GLB mesh from 1–4 reference view images. | job_async | artifact (model/gltf-binary) | inputArtifactIds |
+| `moderation.content.v1` | Deprecated provider-aligned moderation contract. | invoke_sync, job_async | structured (application/json) | - |
+| `text.creative.longform.v1` | Long-form creative writing. | job_async | text (text/plain) | messages |
+| `text.editorial.deep.v1` | Longer editorial analysis for private author material. | invoke_sync, invoke_stream, job_async | text (text/plain) | messages |
+| `text.editorial.multimodal.v1` | Editorial turns that may include image references. | invoke_sync, invoke_stream, job_async | text (text/plain) | messages |
+| `text.editorial.v1` | Author-private editorial chat and revision. | invoke_sync, invoke_stream, job_async | text (text/plain) | messages |
+| `text.general.fast.v1` | Low-latency general-purpose text generation. | invoke_sync, invoke_stream, job_async | text (text/plain) | messages |
+| `text.moderate.v1` | Classify text for policy risk with a provider-neutral modifier. | invoke_sync | structured (application/json) | text |
+| `text.reasoning.high.v1` | Deeper reasoning for complex tasks. | invoke_sync, invoke_stream, job_async | text (text/plain) | messages |
+| `text.reasoning.maximum.v1` | Maximum-reasoning long-context text on GPT-6 Astra, including multi-document jobs. | invoke_sync, invoke_stream, job_async | text (text/plain) | messages |
+| `text.structured.adjudication.v1` | Judge or score content as structured JSON. | invoke_sync, job_async | structured (application/json) | messages |
+| `text.structured.extraction.v1` | Extract structured data from documents. | invoke_sync, job_async | structured (application/json) | document, schema |
+| `text.structured.generation.v1` | Generate JSON that conforms to a caller-supplied schema. | invoke_sync, job_async | structured (application/json) | messages |
+| `text.structured.ranking.v1` | Rank or score candidates as structured JSON. | invoke_sync, job_async | structured (application/json) | messages |
+| `text.translate.v1` | Translate one or more strings with optional context, glossary mappings, explicit placeholders, and preserved terms. | invoke_sync, job_async | text (text/plain) | targetLocale, items |
+| `text.vision.structured.v1` | Read attached image pixels and return structured JSON. | invoke_sync, job_async | structured (application/json) | messages |
+| `video.generate.v1` | Generate a short video from text, or animate one still image as the opening frame. | job_async | artifact (video/mp4) | prompt |
+
+## Audio capabilities
+
+### `audio.music.generate.v1`
+
+Generate music.
+
+- Transport: `job_async`
+- Output: artifact (audio/ogg)
+- Input: `prompt` (required)
+- Run: `python -m hydracept run audio.music.generate.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"prompt": "Calm 8-bit menu loop, 30 seconds"}
+```
+
+### `audio.sfx.generate.v1`
+
+Generate sound effects.
+
+- Transport: `job_async`
+- Output: artifact (audio/ogg)
+- Input: `prompt` (required)
+- Run: `python -m hydracept run audio.sfx.generate.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"prompt": "Short metallic UI confirm"}
+```
+
+### `audio.transcribe.v1`
+
+Convert a bounded audio clip into text.
+
+- Transport: `job_async`
+- Output: artifact (audio/ogg)
+- Input: `audio` (required)
+- Run: `python -m hydracept run audio.transcribe.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"audio": "<base64 audio clip>"}
+```
+
+### `audio.voice.generate.v1`
+
+Text-to-speech.
+
+- Transport: `job_async`
+- Output: artifact (audio/ogg)
+- Input: `text` (required)
+- Run: `python -m hydracept run audio.voice.generate.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"text": "Hydracept turned the noise into receipts."}
+```
+
+### `audio.voice.speak.v1`
+
+Synthesize speech and deliver audio incrementally as it is produced, rather than waiting for a complete file.
+
+- Transport: `job_async`
+- Output: artifact (audio/ogg)
+- Input: `text` (required)
+- Run: `python -m hydracept run audio.voice.speak.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"text": "Hydracept turned the noise into receipts."}
+```
+
+
+## Decision capabilities
+
+### `decision.evaluate.v1`
+
+Evaluate structured state against typed boolean, choice, and score questions.
+
+- Transport: `invoke_sync, job_async`
+- Output: structured (application/json)
+- Input: `state`, `questions` (required)
+- Run: `python -m hydracept run decision.evaluate.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"state": {"cartTotal": 42.5,"items": 3},"questions": {"ready": {"type": "boolean","instructions": "Is this ready?"}}}
+```
+
+
+## Domain capabilities
+
+### `domain.pricing.v1`
+
+List default registration, renewal, and transfer prices by TLD.
+
+- Transport: `invoke_sync`
+- Output: structured (application/json)
+- Input: none — call it with an empty body
+- Run: `python -m hydracept run domain.pricing.v1 --input-file request.json --json`
+
+### `domain.search.v1`
+
+Look up domain availability and first-year/renewal pricing only.
+
+- Transport: `invoke_sync`
+- Output: structured (application/json)
+- Input: `domain` (required)
+- Run: `python -m hydracept run domain.search.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"domain": "example.com"}
+```
+
+
+## Geometry capabilities
+
+### `3d.render_reference.v1`
+
+Turn an immutable GLB into an immediately inspectable model-review sheet and deterministic 2D references.
+
+- Transport: `job_async`
+- Output: artifact (model/gltf-binary)
+- Input: `source` (required)
+- Run: `python -m hydracept run 3d.render_reference.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"source": {"artifactId": "<artifact id>"}}
+```
+
+### `model.generate.3d.from-image.v1`
+
+Turn a concept image into turnaround views and a GLB mesh (image-to-mesh pipeline).
+
+- Transport: `job_async`
+- Output: artifact (model/gltf-binary)
+- Input: `baseArtifactId` (required)
+- Run: `python -m hydracept run model.generate.3d.from-image.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"baseArtifactId": "<artifact id>"}
+```
+
+### `model.generate.3d.v1`
+
+Generate a GLB mesh from 1–4 reference view images.
+
+- Transport: `job_async`
+- Output: artifact (model/gltf-binary)
+- Input: `inputArtifactIds` (required)
+- Run: `python -m hydracept run model.generate.3d.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"inputArtifactIds": ["<artifact id>"]}
+```
+
+
+## Image capabilities
+
+### `image.edit.v1`
+
+In-place edit of a source PNG.
+
+- Transport: `job_async`
+- Output: artifact (image/png)
+- Input: `prompt`, `sourceImage` (required)
+- Run: `python -m hydracept run image.edit.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"prompt": "Replace the background with soft studio grey","sourceImage": {"dataBase64": "<base64 png>"}}
+```
+
+### `image.generate.v1`
+
+Generate images from text prompts.
+
+- Transport: `job_async`
+- Output: artifact (image/png)
+- Input: `prompt` (required)
+- Run: `python -m hydracept run image.generate.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"prompt": "A weathered copper watering can on a white background"}
+```
+
+
+## Math capabilities
+
+### `compute.evaluate.v1`
+
+Deterministic decimal calculator for agents.
+
+- Transport: `invoke_sync`
+- Output: text (text/plain)
+- Input: `expression` (required)
+- Run: `python -m hydracept run compute.evaluate.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"expression": "(18 * 7 + 4) / 2"}
+```
+
+
+## Text capabilities
+
+### `moderation.content.v1`
+
+Deprecated provider-aligned moderation contract.
+
+- Transport: `invoke_sync, job_async`
+- Output: structured (application/json)
+- Input: see descriptor
+- Run: `python -m hydracept run moderation.content.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"messages": [{"role": "user","content": "Summarize the tradeoffs in one paragraph."}]}
+```
+
+### `text.creative.longform.v1`
+
+Long-form creative writing.
+
+- Transport: `job_async`
+- Output: text (text/plain)
+- Input: `messages` (required)
+- Run: `python -m hydracept run text.creative.longform.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"messages": [{"role": "user","content": "Summarize the tradeoffs in one paragraph."}]}
+```
+
+### `text.editorial.deep.v1`
+
+Longer editorial analysis for private author material.
+
+- Transport: `invoke_sync, invoke_stream, job_async`
+- Output: text (text/plain)
+- Input: `messages` (required)
+- Run: `python -m hydracept run text.editorial.deep.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"messages": [{"role": "user","content": "Summarize the tradeoffs in one paragraph."}]}
+```
+
+### `text.editorial.multimodal.v1`
+
+Editorial turns that may include image references.
+
+- Transport: `invoke_sync, invoke_stream, job_async`
+- Output: text (text/plain)
+- Input: `messages` (required)
+- Run: `python -m hydracept run text.editorial.multimodal.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"messages": [{"role": "user","content": "Summarize the tradeoffs in one paragraph."}]}
+```
+
+### `text.editorial.v1`
+
+Author-private editorial chat and revision.
+
+- Transport: `invoke_sync, invoke_stream, job_async`
+- Output: text (text/plain)
+- Input: `messages` (required)
+- Run: `python -m hydracept run text.editorial.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"messages": [{"role": "user","content": "Summarize the tradeoffs in one paragraph."}]}
+```
+
+### `text.general.fast.v1`
+
+Low-latency general-purpose text generation.
+
+- Transport: `invoke_sync, invoke_stream, job_async`
+- Output: text (text/plain)
+- Input: `messages` (required)
+- Run: `python -m hydracept run text.general.fast.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"messages": [{"role": "user","content": "Summarize the tradeoffs in one paragraph."}]}
+```
+
+### `text.moderate.v1`
+
+Classify text for policy risk with a provider-neutral modifier.
+
+- Transport: `invoke_sync`
+- Output: structured (application/json)
+- Input: `text` (required)
+- Run: `python -m hydracept run text.moderate.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"text": "Hydracept turned the noise into receipts."}
+```
+
+### `text.reasoning.high.v1`
+
+Deeper reasoning for complex tasks.
+
+- Transport: `invoke_sync, invoke_stream, job_async`
+- Output: text (text/plain)
+- Input: `messages` (required)
+- Run: `python -m hydracept run text.reasoning.high.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"messages": [{"role": "user","content": "Summarize the tradeoffs in one paragraph."}]}
+```
+
+### `text.reasoning.maximum.v1`
+
+Maximum-reasoning long-context text on GPT-6 Astra, including multi-document jobs.
+
+- Transport: `invoke_sync, invoke_stream, job_async`
+- Output: text (text/plain)
+- Input: `messages` (required)
+- Run: `python -m hydracept run text.reasoning.maximum.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"messages": [{"role": "user","content": "Summarize the tradeoffs in one paragraph."}]}
+```
+
+### `text.structured.adjudication.v1`
+
+Judge or score content as structured JSON.
+
+- Transport: `invoke_sync, job_async`
+- Output: structured (application/json)
+- Input: `messages` (required)
+- Run: `python -m hydracept run text.structured.adjudication.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"messages": [{"role": "user","content": "Summarize the tradeoffs in one paragraph."}]}
+```
+
+### `text.structured.extraction.v1`
+
+Extract structured data from documents.
+
+- Transport: `invoke_sync, job_async`
+- Output: structured (application/json)
+- Input: `document`, `schema` (required)
+- Run: `python -m hydracept run text.structured.extraction.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"document": "Example document text with a name Alice and value 42.","schema": {"type": "object","properties": {"value": {"type": "string"}},"required": ["value"],"additionalProperties": false}}
+```
+
+### `text.structured.generation.v1`
+
+Generate JSON that conforms to a caller-supplied schema.
+
+- Transport: `invoke_sync, job_async`
+- Output: structured (application/json)
+- Input: `messages` (required)
+- Run: `python -m hydracept run text.structured.generation.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"messages": [{"role": "user","content": "Summarize the tradeoffs in one paragraph."}]}
+```
+
+### `text.structured.ranking.v1`
+
+Rank or score candidates as structured JSON.
+
+- Transport: `invoke_sync, job_async`
+- Output: structured (application/json)
+- Input: `messages` (required)
+- Run: `python -m hydracept run text.structured.ranking.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"messages": [{"role": "user","content": "Summarize the tradeoffs in one paragraph."}]}
+```
+
+### `text.translate.v1`
+
+Translate one or more strings with optional context, glossary mappings, explicit placeholders, and preserved terms.
+
+- Transport: `invoke_sync, job_async`
+- Output: text (text/plain)
+- Input: `targetLocale`, `items` (required)
+- Run: `python -m hydracept run text.translate.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"targetLocale": "es-ES","items": [{"id": "greeting","text": "Good morning"}]}
+```
+
+### `text.vision.structured.v1`
+
+Read attached image pixels and return structured JSON.
+
+- Transport: `invoke_sync, job_async`
+- Output: structured (application/json)
+- Input: `messages` (required)
+- Run: `python -m hydracept run text.vision.structured.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"messages": [{"role": "user","content": "Summarize the tradeoffs in one paragraph."}]}
+```
+
+
+## Video capabilities
+
+### `video.generate.v1`
+
+Generate a short video from text, or animate one still image as the opening frame.
+
+- Transport: `job_async`
+- Output: artifact (video/mp4)
+- Input: `prompt` (required)
+- Run: `python -m hydracept run video.generate.v1 --input-file request.json --json`
+
+`request.json`:
+
+```json
+{"prompt": "A slow dolly across a foggy harbor at dawn"}
+```
+
+## Machine-readable sources
+
+- `GET /v1/capabilities` — live catalog (anonymous, conservative).
+- `GET /v1/capabilities/{key}` — full descriptor, including `execution`, `funding`, `pricing`, and `billingModes`.
+- https://hydracept.com/openapi/hydracept-v1.json — the public OpenAPI contract.
+- `GET /v1/agent-context` — bootstrap rules for coding agents.
 
 ## Moderation & classification
 URL: https://docs.hydracept.com/moderation/
@@ -1547,6 +2112,36 @@ Accept: text/event-stream
 
 Durable job lifecycle cursors remain on `GET /v1/jobs/{jobId}/events`. Clients **0.5.0+** target the execution path; older `GET /v1/invocations/{id}/events` callers receive **410** `LEGACY_ROUTE_REMOVED`. See [Migrating to 0.5.0](../migrating-0.5.0/).
 
+## Stream speech audio (`audio.voice.speak.v1`)
+
+`POST /v1/capabilities/audio.voice.speak.v1/stream` is the low-latency sibling of a durable job for the same capability. It runs the same admission, quote, wallet hold, and route-approval checks, then returns the recording as a chunked `audio/mpeg` response instead of storing a job artifact.
+
+The lifecycle maps onto the job flow above:
+
+1. **Submit** the text once to the stream route. Hydracept admits one execution and returns its id in `X-Hydracept-Execution-Id`.
+2. **Read the response body** as it arrives. The body *is* the audio; there is no artifact download step. Write it straight to a file or pass the chunks onward.
+3. **Read the execution status** with `GET /v1/executions/{executionId}/speech-status`. Once the body has started, the HTTP status has already been sent, so terminal outcome and settlement state are reported here rather than by the stream response.
+4. **Fetch the receipt** with `GET /v1/jobs/{executionId}/receipt`. A dropped connection stops delivery, not provider billing: settle from the receipt instead of assuming a canceled playback was free.
+
+```bash
+curl -N -X POST 'https://api.hydracept.com/v1/capabilities/audio.voice.speak.v1/stream' \
+  -H "Authorization: Bearer $HYDRACEPT_API_KEY" \
+  -H 'Content-Type: application/json' \
+  --data '{
+    "projectId": "cpr_...",
+    "environment": "development",
+    "dataClassification": "Internal",
+    "text": "Synthetic penguin test.",
+    "idempotencyKey": "speak-demo-1"
+  }' \
+  --output voice.mp3 \
+  --dump-header voice.headers
+```
+
+`X-Hydracept-Execution-Id` in `voice.headers` is the `executionId` for the status and receipt calls. `outputMediaType` accepts `audio/mpeg` (the default) and `audio/mp3`. Omit `voiceId` to use the managed default voice; pass a `modelId` from the capability descriptor to select another executable model. `maxCostUsd` bounds the authorized spend for the call. Responses are `Cache-Control: no-store`: no audio or text is retained.
+
+Use `audio.voice.generate.v1` instead when you need a durable, retained artifact, variants, or the standard job poll and download flow. To cap spend per player, send top-level `endUserId` and configure a project policy; see [End-user spend budgets](../end-user-budgets/).
+
 ## Find project jobs
 
 The project-scoped history route is the public discovery surface for agents and product tooling:
@@ -1720,6 +2315,38 @@ Every receipt carries a `seal`:
 ```
 
 `receiptHash` is SHA-256 over canonical JSON with sorted keys and no `seal` member. `signature` signs the same bytes. Fetch `GET /v1/public/receipts/verification-key` and confirm `seal.keyId` and `seal.publicKey` match before verifying, so a receipt from an untrusted channel cannot substitute its own key. `pricing.providerCost.status` distinguishes `measured` provider usage from `estimated` usage priced on a pinned schedule when the provider omits per-request usage.
+
+## Finished-job webhooks (delivery endpoints)
+
+Polling `GET /v1/jobs/{jobId}` is always valid. When you prefer push delivery, subscribe a project-scoped HTTPS endpoint to signed job events instead.
+
+```http
+POST /v1/delivery-endpoints
+Authorization: Bearer <HYDRACEPT_API_KEY>
+Content-Type: application/json
+```
+
+```json
+{
+  "url": "https://receiver.example/hooks/hydracept",
+  "secret": "write-only HMAC secret, at least 16 characters",
+  "eventTypes": ["job.status_changed"],
+  "enabled": true
+}
+```
+
+- **Manage:** `GET /v1/delivery-endpoints`, `PATCH /v1/delivery-endpoints/{endpointId}`, `POST /v1/delivery-endpoints/{endpointId}/disable`
+- **Event types:** `job.accepted`, `job.status_changed`, `job.progress`, `job.reader_text`. An empty `eventTypes` list means all of them.
+- **Finished-job filter:** subscribe to `job.status_changed` and treat a terminal `data.current` as completion. `data.source` is `execution` or `workflow`:
+  - **execution** (text and other execution-backed jobs): `Succeeded`, `Failed`, `Cancelled`, `Rejected`, `Expired`
+  - **workflow** (image/audio/visual and other workflow jobs): `completed`, `failed_terminal`, `cancelled`, plus `failed_retryable`, `blocked_budget`, `blocked_provider`, and `blocked_dependency` (those last four map to public `failed`; visual jobs can end in `failed_retryable` when a worker drains)
+  - `failed_retryable` is not always final: Hydracept may re-dispatch (visual_dispatch sweep) and emit another `job.status_changed`. Confirm with `GET /v1/jobs/{jobId}` rather than treating the first terminal event as the end of the job.
+  - Read `GET /v1/jobs/{jobId}` for the public job status (`succeeded` / `failed` / `canceled` / …). Do not assume webhook `current` uses the same spelling as the public status.
+- **Signature:** HMAC-SHA256 over `{timestamp}.{rawBody}`. Headers: `X-Hydracept-Timestamp`, `X-Hydracept-Signature: v1=<hex>`, and `X-Hydracept-Event-Id` (same value as body `eventId`; treat it as the idempotency key). Replay window is 300 seconds.
+- **Delivery log / replay:** `GET /v1/deliveries`, `POST /v1/deliveries/{deliveryId}/replay`. Failed attempts retry with exponential backoff and become dead letters after the configured attempt limit; replay re-sends the same `eventId`.
+- **Artifacts:** download with `GET /v1/jobs/{jobId}/artifacts/{artifactId}` after the terminal event — the webhook does not embed artifact bytes.
+
+The same contract is published under `asyncJobs.finishedJobWebhooks` on `GET /v1/agent-context`.
 
 ## Sheet & Slice (image.generate.v1)
 
@@ -2042,6 +2669,40 @@ The lockfile is derived from receipts, so your execution record and reproducibil
 - [Research Inference Protocol](../research/)
 - [Connections / BYOK](../connections/)
 
+## Export provenance
+URL: https://docs.hydracept.com/export-provenance/
+
+# Export provenance (passive attribution)
+
+Hydracept can embed neutral first-party metadata in PNG and GLB **at download time**. Stored artifacts in the blob store are never modified.
+
+## Neutral generator identification
+
+By default (org/project policy), downloads that opt into export metadata include:
+
+- PNG: a `Software: Hydracept` tEXt chunk before `IEND` (non-destructive).
+- GLB: `asset.generator` appended with `(Hydracept)`.
+
+Opt out per organization (`neutralGeneratorIdentificationEnabled: false` in limit overrides) or project (`exportSettings.neutralGeneratorIdentificationEnabled: false`).
+
+## Public receipt URL in files
+
+Embedding `https://hydracept.com/r/{receiptId}` in PNG/GLB requires:
+
+1. Project **`exportSettings.includeVerifiableProvenanceInExports`** (master switch), and
+2. This job opted in via **`?includeVerifiableProvenance=true`** on an artifact GET (once per job), and
+3. Export metadata applied on that download (`X-Hydracept-Export-Metadata: 1` or `?exportMetadata=1`).
+
+Public verification is available at `GET /v1/public/receipts/{receiptId}` only while the project switch is on and the job is not revoked. Owners can revoke with `DELETE /v1/jobs/{jobId}/public-receipt-verification`.
+
+## SDK and CLI downloads
+
+**Default artifact GET responses are canonical store bytes** (matching receipt `artifact.sha256`). This keeps every published SDK and CLI version working.
+
+Clients that understand export metadata send **`X-Hydracept-Export-Metadata: 1`** and verify **`X-Hydracept-Export-Sha256`** / receipt **`exportSha256`** when present.
+
+Studio and in-browser previews use **`?exportMetadata=1`** on artifact URLs so customer-facing files still receive generator metadata by default.
+
 ## Image Production
 URL: https://docs.hydracept.com/image-production/
 
@@ -2152,7 +2813,7 @@ For a single asset:
 
 Hydracept treats transparency as an **output contract**. The catalog model record decides the default path:
 
-- **Native alpha** when `nativeTransparentBackground` is true (gpt-image-2, gpt-image-1, and later gpt-image-2.x models). Hydracept sends `background: "transparent"` and does **not** chroma-key or run matte v9. A client `transparencyMethod` of `matte-v9` is ignored on these models.
+- **Native alpha** when `nativeTransparentBackground` is true (every GPT Image 2, 2.5, and 2.6 model). Hydracept sends `background: "transparent"` and does **not** chroma-key or run matte v9. A client `transparencyMethod` of `matte-v9` is ignored on these models.
 - **Chroma-key matte** only when the model has no native alpha.
 
 Optional `keyColor` and `transparentRegions` apply only to the matte path.
@@ -2401,6 +3062,12 @@ Sales-only. Larger teams, volume commitments, SLA, SSO, private networking, cust
 - `POST /v1/billing/portal-session` — Stripe Customer Portal
 - `GET /v1/capabilities` — inference capabilities include `billingModes`; domain and CPU processing omit them
 
+## Per-end-user spend budgets
+
+A project can cap spending per `endUserId` (a player, a session, or any opaque id you already have). No policy means no cap. Once a policy is active, send `endUserId` on invoke, job, quote, and stream calls; a request that would exceed the tightest window is refused with `EndUserBudgetExhausted`.
+
+Configure the policy over HTTP — there is no Studio UI yet. See [End-user spend budgets](../end-user-budgets/) for the request shapes, identifier rules, and receipts.
+
 ## When you hit limits
 
 Capacity limits are machine-readable. A durable concurrency error looks like:
@@ -2422,7 +3089,7 @@ Capacity limits are machine-readable. A durable concurrency error looks like:
 }
 ```
 
-- `402` / budget errors — review project budgets, wallet balance, BYOK guardrails, and plan capacity
+- `402` / budget errors — review project budgets, [per-end-user budgets](../end-user-budgets/), wallet balance, BYOK guardrails, and plan capacity
 - `403` — plan entitlement blocked the action; the `details` object names the limit and the next plan
 - `429` — rate limit; retry with backoff
 
@@ -2430,12 +3097,155 @@ See [Rate limits & quotas](../rate-limits/).
 
 ## Related
 
+- [End-user spend budgets](../end-user-budgets/)
 - [Authentication & Activation](../authentication/)
 - [Connections / BYOK](../connections/)
 - [Deferred processing](../deferred-processing/)
 - [Pinned Execution](../pinned-execution/)
 - [Execution provenance](../provenance/)
 - [Terms](https://hydracept.com/terms.html)
+
+## End-user spend budgets
+URL: https://docs.hydracept.com/end-user-budgets/
+
+# End-user spend budgets
+
+A project can cap spending for each of *your* end users — a player, a character session, or any other opaque id you already have. Hydracept does not authenticate the identifier, resolve it to a person, or send it to a provider.
+
+This is a **server-side** cap, enforced at admission from the sealed retail maximum. Tags, `externalRef`, and metadata are still correlation only; they do not stop spend.
+
+There is no Studio UI for this yet. Configure the policy and inspect counters over HTTP with a Hydracept API key (or a signed-in Studio session) that can access the project. These management routes are not in the public OpenAPI / SDK codegen; the invocation field `endUserId` is.
+
+## Default: no cap
+
+If a project has never configured a policy, or the policy has no ceilings, Hydracept does not cap per end user. Calls work exactly as they did before.
+
+Once a policy is **active** with at least one ceiling:
+
+- `endUserId` is required on each billed call unless you set `requireEndUserId` to `false` on that project.
+- Thresholds (50 / 80 / 95 / 100 by default) count **spent plus reserved**, not spent alone.
+- A request that would exceed any window is refused. BYOK overage is stopped and recorded; it is not allowed to run on.
+
+## Identifier
+
+`endUserId` must match `^[A-Za-z0-9._:-]{1,128}$`. Email addresses are refused. Scope the id to your project (for example `player:42` or `vesper_user_8f21c`). The same string is what you send on later calls.
+
+## Set the project policy
+
+Replace `PROJECT_ID` and use a project-scoped API key. Ceilings are integer micros (1e-6 USD). Omit a window, or set it to `null`, to leave that window unenforced.
+
+```bash
+curl -sS -X PUT "https://api.hydracept.com/v1/projects/PROJECT_ID/end-user-budget-policy" \
+  -H "Authorization: Bearer $HYDRACEPT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Default player cap",
+    "status": "active",
+    "enforcement": "prevent",
+    "requireEndUserId": true,
+    "ceilings": {
+      "lifetimeMicros": 500000
+    },
+    "windowTimezone": "UTC",
+    "thresholdPcts": [50, 80, 95, 100],
+    "maxSessionMicros": null
+  }'
+```
+
+That example is a lifetime cap of **US$0.50** per end user, with no daily or monthly window. `enforcement` is `prevent` (refuse), `warn` (admit and warn), `shadow` (record only), or `off`. `maxSessionMicros` is an optional extra ceiling on one session; omit it or set it to `null` to leave sessions uncapped beyond the windows.
+
+Every `PUT` updates the project's one policy row, so switching between `active` and `inactive` does not create new policies. Read the current policy (an inactive policy is returned with its id and `"status": "inactive"`; only an active policy is enforced):
+
+```bash
+curl -sS "https://api.hydracept.com/v1/projects/PROJECT_ID/end-user-budget-policy" \
+  -H "Authorization: Bearer $HYDRACEPT_API_KEY"
+```
+
+## Optional per-user overrides
+
+```bash
+curl -sS -X PUT "https://api.hydracept.com/v1/projects/PROJECT_ID/end-user-budgets/player_42" \
+  -H "Authorization: Bearer $HYDRACEPT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "status": "active",
+    "ceilings": { "lifetimeMicros": 250000 }
+  }'
+```
+
+Omitted ceilings inherit the project policy. `DELETE` the same path to remove the override and revert the user to the policy default. The response is exactly what a following `GET` returns, with `"overrideRemoved": true`. A user with no spend history is removed completely (`"budgetRowDeleted": true`). A user with spend history keeps their counters, now under the policy. `POST .../reset` clears a window counter; it is not a refund.
+
+`GET /v1/projects/{projectId}/end-user-budgets/{endUserId}` returns effective ceilings and live `spentMicros` / `reservedMicros` / `remainingMicros`. Related: `/holds` and `/events`.
+
+## Send `endUserId` on work
+
+Add `endUserId` as a **top-level** field on invoke, job, and quote bodies (next to `context` / `input`, not inside `tags`), and on `audio.voice.speak.v1/stream`. Example on a durable voice job:
+
+```bash
+curl -sS -X POST "https://api.hydracept.com/v1/capabilities/audio.voice.generate.v1/jobs" \
+  -H "Authorization: Bearer $HYDRACEPT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "idempotencyKey": "player-42-line-001",
+    "endUserId": "player_42",
+    "context": { "projectId": "PROJECT_ID", "environment": "development" },
+    "input": {
+      "text": "Sample line.",
+      "voiceId": "VOICE_ID"
+    },
+    "execution": {
+      "executionConstraints": { "maxCostUsd": 0.05, "budgetEnforcement": "prevent" }
+    }
+  }'
+```
+
+The same field on a speak stream:
+
+```bash
+curl -sS -N -X POST "https://api.hydracept.com/v1/capabilities/audio.voice.speak.v1/stream" \
+  -H "Authorization: Bearer $HYDRACEPT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "projectId": "PROJECT_ID",
+    "environment": "development",
+    "text": "Sample line.",
+    "voiceId": "VOICE_ID",
+    "idempotencyKey": "player-42-line-001",
+    "endUserId": "player_42",
+    "maxCostUsd": 0.05
+  }'
+```
+
+When you create an API key from a signed-in Studio session (`POST /v1/api-keys`), you can optionally set `endUserBudget` to `{ "mode": "pass_through" | "pinned" | "required", "endUserId": "..." }`. `pinned` always attributes to one user; `required` always requires the field. Key creation is session-auth, not API-key auth.
+
+Call billed work and the budget management routes from **your server**, never from a game client. Keep the Hydracept API key off the device.
+
+## When a cap is hit
+
+Refusal codes are distinct from a per-call `BudgetExceeded` / `maxCostUsd` miss. See [Errors](../errors/) for the full table. In short:
+
+| Code | HTTP | Meaning |
+|------|------|---------|
+| `EndUserBudgetExhausted` | `402` | Spent plus reserved would exceed the tightest window. |
+| `EndUserBudgetRequired` | `402` | The policy requires `endUserId` and none was supplied. |
+| `EndUserBudgetPaused` | `409` | The budget or policy is paused or blocked. |
+| `InvalidEndUserId` | `422` | The identifier failed the pattern, or a pinned key named a different user. |
+
+**Mid-session on the realtime speak WebSocket**, a cap reached while audio is streaming sends
+
+```json
+{"type": "error", "code": "end_user_budget_exhausted", "reason": "budget_exhausted", "httpStatus": 402}
+```
+
+then a `settled` frame (`executionId`, `status`, `receiptId`, `providerCostMicros`), and the socket closes with code **4402**. Branch on `reason` or the close code. Audio already delivered is billed. A cap that is already exhausted when the session starts is refused before any audio, with a typed `error` frame carrying `code: "EndUserBudgetExhausted"` and `httpStatus: 402`, and close code 1008.
+
+Quotes can preview the binding in `pricing.endUserBudget` without reserving funds. Receipts carry counters (`budgetId`, `windowKind`, `remainingMicros`, `absorbedMicros`) but **do not include the raw `endUserId`** unless the project opts in.
+
+## Related
+
+- [Billing & plans](../billing/)
+- [Errors](../errors/)
+- [Conversational products](../conversational-products/)
 
 ## Errors
 URL: https://docs.hydracept.com/errors/
@@ -2492,6 +3302,20 @@ When an endpoint returns a structured capability error, its body has this shape:
 | `prevent` | HTTP 402 `BudgetExceeded` with the scope and remaining USD. |
 
 Setting `maxCostUsd` / `maximumEstimatedCost` on a request without an explicit mode is caller opt-in to **prevent** for that call.
+
+### Per-end-user budgets
+
+A project can cap spending per `endUserId` (a customer's own player) on a `daily`, `monthly` or `lifetime` (UTC) window. How to configure the policy: [End-user spend budgets](../end-user-budgets/). Send the identifier as `endUserId` on any invoke, job, `/stream` or quote request. The refusal codes are distinct from `BudgetExceeded`, so a client can tell "this player is out of budget" from "this call costs too much":
+
+| Code | HTTP | Meaning |
+|------|------|---------|
+| `EndUserBudgetExhausted` | `402` | The tightest applicable window has no headroom for this request's sealed maximum. |
+| `EndUserBudgetRequired` | `402` | The project enforces per-user budgets, or the API key is `required`-mode, and no `endUserId` was supplied. |
+| `EndUserBudgetPaused` | `409` | The budget or its project policy is paused/blocked. |
+| `EndUserBudgetUnconfigured` | `422` | A budget write set no ceiling and the policy set none to inherit. |
+| `InvalidEndUserId` | `422` | Identifier failed `^[A-Za-z0-9._:-]{1,128}$` (email addresses are refused), or a pinned API key named a different user. |
+
+No policy means no cap, which is the default. `pricing.endUserBudget` on a quote previews the binding window and headroom without reserving anything; receipts carry counters (`budgetId`, `windowKind`, `remainingMicros`, `absorbedMicros`) but never the raw identifier.
 
 `code` is the stable Hydracept error code. `message` is a human-readable explanation. Capability admission errors may still nest extra fields under `detail` for backward compatibility.
 
@@ -2762,7 +3586,7 @@ python -m hydracept consumer-check --strict --json
 
 ## MCP
 
-Hydracept exposes an MCP server for tool-using agents. **In a project checkout, stdio is the default** after `python -m hydracept init`: `python -m hydracept mcp bind` writes `.cursor/mcp.json` and `.mcp.json` so `python -m hydracept mcp serve` uses `.hydracept/secrets.json`. Reload MCP once when init reports `reloadRequired: true`. Do not copy the workspace key into **Plugins → Configure**. Hosted `https://api.hydracept.com/mcp` is for clients with no checkout and defaults to the nine-tool compact list for new API keys; use `https://api.hydracept.com/mcp/full` for all specialist tools. If you need LoRA, pinned inference, or job-history tools on hosted MCP, use `/mcp/full` or stdio. Install `pip install -U hydracept` and read `GET /v1/agent-context` for the live tool list. Hosted MCP cannot apply local project files.
+Hydracept exposes an MCP server for tool-using agents. **In a project checkout, stdio is the default** after `python -m hydracept init`: `python -m hydracept mcp bind` writes `.cursor/mcp.json` and `.mcp.json` so `python -m hydracept mcp serve` uses `.hydracept/secrets.json`. Reload MCP once when init reports `reloadRequired: true`. Do not copy the workspace key into **Plugins → Configure**. Hosted `https://api.hydracept.com/mcp` is for clients with no checkout and defaults to the eleven-tool compact list for new API keys; use `https://api.hydracept.com/mcp/full` for all specialist tools. If you need LoRA, pinned inference, or job-history tools on hosted MCP, use `/mcp/full` or stdio. Install `pip install -U hydracept` and read `GET /v1/agent-context` for the live tool list. Hosted MCP cannot apply local project files.
 
 Job recovery tools are available on both stdio and hosted MCP:
 
@@ -2837,7 +3661,7 @@ Plugin homepage (Cursor / Claude / MCP listing forms):
 
 Official MCP Registry `description` (≤100 characters):
 
-> Directory-safe MCP: quote and run text/domain jobs with OAuth, receipts, BYOK.
+> Run text, translation and domain jobs via one API: quotes, durable jobs, receipts. OAuth sign-in.
 
 Setup page: [https://hydracept.com/mcp-registry/](https://hydracept.com/mcp-registry/)
 
@@ -2878,6 +3702,140 @@ The marketplace name (`hydracept`) participates in the Claude install command.
 3. Run `python -m hydracept smoke` when you want a paid verification job.
 
 Listing submissions for OpenAI/Codex, ClawHub, VS Code, JetBrains, and the Unity Asset Store are separate publication decisions.
+
+## MCP server directories
+URL: https://docs.hydracept.com/mcp-server-directories/
+
+# Listing a remote MCP server: verified channels and requirements
+
+
+
+A practical map of where a **remote** MCP server can be listed, what each channel costs,
+and what it actually requires. Useful to anyone publishing an MCP server, whether or not
+they use any particular execution platform.
+
+Every entry below was checked by hand on **2026-11-24**. Directory policies change
+without notice — re-verify before you spend an afternoon on a submission.
+
+## Decide local or remote first
+
+This single fact determines which lists will accept you, and it is the most common reason
+a pull request is closed without comment.
+
+- **Local / stdio server** — runs as a process on the user's machine, configured by a
+  command in the client config.
+- **Remote server** — reached over HTTP (Streamable HTTP or SSE), configured by a URL,
+  usually with authentication.
+
+Some large lists are explicitly stdio-scoped and reject remote entries. Others accept both
+but render them in separate sections. Do not submit a remote URL to a stdio-only list and
+hope; check the contributing guide first.
+
+## Verified channels
+
+| Channel | Cost | Accepts remote | What it actually requires |
+| --- | --- | --- | --- |
+| `mcpservers.org` | Free | Yes | Web form: remote endpoint URL, category, display name, contact. Published review window is up to 2 weeks. Submission is not publication — check back. |
+| `mcpserver.ever.works` | Free tier exists | Yes | Account required. The form has three steps and a plan selection; the free tier advertises 5–7 business days review and appears in search results. You cannot complete it signed out. |
+| `mcp.so` | Paid form | Yes | Paid listing form ($39). A free request can be left on the `chatmcp/mcpso` submission issue, with no review commitment. |
+| `mcpmarket.com` | Paid | Yes | Paid listing. |
+| Official MCP Registry | Free | Yes | `server.json` published through `mcp-publisher` (or the registry API). Machine-readable; this is the source many aggregators ingest. |
+| `mcpHQ/awesome-mcp-servers` | Free | Yes | Pull request **plus** regeneration. The repo keeps a JSON source of truth under `data/`; editing `README.md` alone is rejected because the README, `llms.txt`, and `llms-full.txt` are generated. |
+| `punkpeye/awesome-remote-mcp-servers` | Free | Yes (remote only) | Pull request, remote entries only. |
+| `Sagargupta16/awesome-mcp-servers` | Free | Yes | Pull request. Has a validator that enforces an 80-character description limit — run it before pushing. |
+| `YuzeHao2023/Awesome-MCP-Servers` | Free | Yes | Pull request into the Aggregators category. |
+
+## Channels that will not take a remote server, or charge for it
+
+Recorded so the next person does not repeat the attempt:
+
+- **`punkpeye/awesome-mcp-servers`** — stdio/local scope. Remote servers belong in the
+  sibling remote list above.
+- **`wong2/awesome-mcp-servers`** — the repository directs contributors away from pull
+  requests to a web form. The form-backed destination is the `mcpservers.org` channel.
+- **`mcpserver.directory`** — responds `402 Payment Required` on the submit path.
+- **`mcplist.top`, `mcpindex.net`, `awesome-mcp-servers.com`** — unreachable at check time.
+- **`mcpservers.dev`** — parked domain; `/submit` redirects to a lander, not a directory.
+
+A note on "already listed": before submitting anywhere, search the destination for your
+name. Several aggregators build from the official registry and may already carry you — see
+the verification section, since an entry that exists is not necessarily an entry that
+works.
+
+## What a listing must contain
+
+Every channel above wants the same six things. Prepare them once.
+
+1. **Display name** — the product name, not the repo name.
+2. **One-line description** — under 80 characters if you intend to submit to
+   `Sagargupta16/awesome-mcp-servers`, and under 150 for most web forms. Write the
+   version that fits the smallest limit and reuse it.
+3. **Remote endpoint URL** — the actual MCP endpoint, not the marketing site.
+4. **Transport** — Streamable HTTP or SSE. Say which; clients differ.
+5. **Authentication model** — API key in a header, OAuth, or none. Directory reviewers ask
+   because "how does a user authenticate" is the top support question a listing generates.
+6. **Category and a contact address.**
+
+The description is where listings fail review. Name the *tasks* the server performs, not
+the architecture. "Run image, audio, and video jobs with receipts" tells a reader what to
+do with it; "AI-powered orchestration layer" does not.
+
+## Verify the listing — separately from submitting it
+
+Submitting, being accepted, being published, and being *discoverable* are four different
+events. Track them separately, or you will report a submission as a result.
+
+**1. The endpoint works before you list it.**
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' https://your-host.example/mcp
+```
+
+A 401 or 405 is a healthy answer from an authenticated MCP endpoint; a 404 usually means
+the path is wrong and every listing you submitted carries a broken URL.
+
+**2. The published page exists.** Re-fetch the listing URL after the published review
+window. Do not assume acceptance.
+
+**3. AI crawlers are allowed.** If your goal is agent discovery rather than human
+discovery, confirm the listing host and your own site permit the crawlers you care about:
+
+```bash
+curl -sS https://your-host.example/robots.txt
+curl -sS https://your-host.example/llms.txt
+```
+
+`llms.txt` at the site root is how many agent toolchains find a machine-readable index.
+If it is missing, the directory entry is the only signal a crawler will get.
+
+**4. The unbranded query finds you.** Search for the task, not the product — "remote MCP
+server for DNS lookup" rather than your name. Ranking for your own brand is not
+discovery.
+
+## What we could not verify
+
+Stated plainly, because a confident claim we did not check is worse than a gap:
+
+- Actual median review times. Only the *published* windows were recorded.
+- Whether any specific aggregator has picked up any specific registry entry.
+- Pricing behind account walls, where the checkout total is not shown before sign-in.
+- Search ranking effects of any channel. There is no evidence here that a listing improves
+  retrieval; that requires measuring after an indexing interval.
+
+## If you only do three things
+
+1. Publish to the **official registry** — it is machine-readable and other indexes ingest
+   it.
+2. Submit to **one free human-curated list** whose scope actually matches your transport.
+3. **Verify the endpoint and the published page** afterwards, and record both URLs and the
+   date. A submission with no publication evidence is a plan, not a result.
+
+---
+
+*Compiled and verified by the Hydracept team on 2026-11-24 while publishing Hydracept's
+own remote MCP endpoint. Hydracept is one of the servers in this space; no ranking or
+comparison of servers appears here, and none of the entries above are paid placements.
+Corrections welcome — directory policies change faster than documentation does.*
 
 ## Unity
 URL: https://docs.hydracept.com/unity-integration/
@@ -2985,9 +3943,9 @@ with HydraceptWorkspace.open() as hydracept:
 
 See [Quick Start](../), [Migrating to 0.5.0](../migrating-0.5.0/), and [Durable jobs](../jobs/).
 
-## Current release (0.5.4)
+## Current release (0.5.6)
 
-Install the latest published client: **`pip install -U "hydracept>=0.5.4"`**.
+Install the latest published client: **`pip install -U "hydracept>=0.5.6"`**.
 
 `hydracept init --apply --yes` reports provider keys found locally and uploads **only** when you pass **`--adopt-keys`** (all discovered) or **`--adopt-key-providers openai,...`**. Use **`--no-adopt`** to skip uploads entirely. Older clients call HTTP routes that return **410** `LEGACY_ROUTE_REMOVED`. See [Migrating to 0.5.0](../migrating-0.5.0/).
 
@@ -3255,6 +4213,7 @@ client (mic / speaker / screen)
     |
     v
 your backend  -- auth, rate limits, consent, profiles, turn state
+    |-- transcribe spoken input        -> audio.transcribe.v1 (durable job; optional)
     |-- classify user input            -> text.moderate.v1
     |-- generate an answer             -> a text capability
     |-- classify the generated answer  -> text.moderate.v1
@@ -3276,12 +4235,12 @@ Two rules make this shape work:
 |------|-----------|-------|
 | Generate an answer | `text.general.fast.v1` and the other text capabilities | Synchronous invoke for short turns; durable jobs when you need retries or receipts |
 | Classify input or output | `text.moderate.v1` | Synchronous only, free, returns evidence not a verdict. See [Moderation](../moderation/) |
+| Recognize speech | `audio.transcribe.v1` | Durable job. Bounded clip in, transcript text out. Requires a restricted processing profile when you carry real user audio |
 | Speak approved text | `audio.voice.generate.v1` | Durable job producing an audio artifact. One job per utterance |
-| Recognize speech | Not available | Hydracept publishes no speech-recognition capability. Use a product-local adapter you have verified yourself |
 
-Two absences are worth planning around explicitly:
+Two boundaries are worth planning around explicitly:
 
-- **No speech recognition.** Client-side or product-local transcription is your dependency, with your own provider-eligibility and retention obligations. A transcription service that is `Commercially licensed` or `encrypted` is not thereby cleared for restricted content.
+- **Transcription is a durable job, not a mic stream.** `audio.transcribe.v1` accepts a bounded clip (`audio` + `mediaType`) and returns transcript text (transient unless retention is authorized). Live incremental recognition is not this capability. Route approvals and retention still apply — a provider that is `Commercially licensed` or `encrypted` is not thereby cleared for restricted content.
 - **No incremental speech streaming for the durable voice capability.** `audio.voice.generate.v1` returns a complete artifact. Measure total job-to-playable time before you assume it is too slow; if it genuinely is, that is a product decision about a different capability, not a workaround inside this one.
 
 Whether a capability is present at all is answered by `GET /v1/capabilities` and `GET /v1/capabilities/{key}`, not by this page. Query at runtime.

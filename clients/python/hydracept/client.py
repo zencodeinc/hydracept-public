@@ -143,6 +143,29 @@ class HydraceptClient:
             return {}
         return response.json()
 
+    def voice_catalog(self, *, context: dict[str, Any] | None = None) -> dict[str, Any]:
+        """List selectable voice IDs for the current voice generation account."""
+        from urllib.parse import urlencode
+        merged = self._merge_body({"context": dict(context or {})}).get("context", {})
+        query = urlencode({k: merged[k] for k in ("projectId", "environment") if merged.get(k)})
+        return self._get("/v1/capabilities/audio.voice.generate.v1/voices" + ("?" + query if query else ""))
+
+    def voice_library_search(self, filters: dict[str, Any], *, context: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Search the shared voice catalog using the project's BYOK connection."""
+        return self._voice_library("search", filters, context)
+
+    def voice_library_similar(self, sample: dict[str, Any], *, context: dict[str, Any]) -> dict[str, Any]:
+        """Opt-in reference-audio discovery; requires declared classification and sample authorization."""
+        return self._voice_library("similar", sample, context)
+
+    def voice_library_add(self, voice: dict[str, Any], *, context: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Explicitly import a library voice into the project's BYOK provider account."""
+        return self._voice_library("add", voice, context)
+
+    def _voice_library(self, action: str, inputs: dict[str, Any], context: dict[str, Any] | None) -> dict[str, Any]:
+        body = self._merge_body({"input": inputs, "context": dict(context or {})})
+        return self._post(f"/v1/capabilities/audio.voice.generate.v1/voices/library/{action}", body, timeout=self._timeout)
+
     def capabilities(self) -> dict[str, Any]:
         return self._get("/v1/capabilities")
 

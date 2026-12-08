@@ -204,7 +204,9 @@ COMPACT_TOOL_DESCRIPTIONS_BEFORE_PHASE_B: dict[str, str] = {
     ),
     "hydracept_quote_capability": (
         "Price preview for a capability invocation (POST /v1/capabilities/{key}/quote). "
-        "Does not reserve funds or execute. Optional before hydracept_run when cost visibility matters."
+        "Does not reserve funds or execute. Optional before hydracept_run when cost visibility matters. "
+        "For video.generate.v1, one sourceImage (or alias fields) animates the opening frame on "
+        "supported pins (Google Veo/Omni, fal-video, runway-video); end frames and masks are rejected."
     ),
     "hydracept_run": (
         "Default execution path: run a capability and wait for terminal completion (hydracept.run-result.v1). "
