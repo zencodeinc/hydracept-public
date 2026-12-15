@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "hydracept": {
-      "serverUrl": "https://api.hydracept.com/mcp/antigravity"
+      "url": "https://api.hydracept.com/mcp/antigravity"
     }
   }
 }
