@@ -2,26 +2,30 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "hydracept",
   "displayName": "Hydracept",
-  "version": "1.0.0",
-  "description": "Quote and run text, reasoning, and domain capabilities with durable jobs, artifacts, and receipts. OAuth sign-in. Does not generate images, video, audio, or 3D.",
+  "version": "1.1.0",
+  "description": "Run text, reasoning, structured, translation and domain capabilities with price quotes, durable jobs and receipts. OAuth sign-in; no image, video or audio.",
   "logo": "assets/logo.png",
   "suggestedPrompts": [
     "Check Hydracept status for my workspace",
-    "List Hydracept capabilities available on this connector",
-    "Resolve a capability for translating short product copy and return a quote"
+    "Find a Hydracept capability for translating short product copy and show me a quote",
+    "Run a quoted Hydracept job to extract fields from this text, then show the receipt"
   ],
   "author": {
     "name": "Zencode Consulting Inc.",
     "url": "https://hydracept.com"
   },
   "homepage": "https://hydracept.com/antigravity/",
-  "repository": "https://github.com/zencodeinc/hydracept-public/tree/main/public/agents/antigravity",
+  "repository": "https://github.com/zencodeinc/hydracept-public",
   "license": "MIT",
   "keywords": [
     "hydracept",
     "mcp",
     "oauth",
-    "capabilities",
+    "text",
+    "reasoning",
+    "translation",
+    "structured-data",
+    "domains",
     "durable-jobs",
     "receipts"
   ]
