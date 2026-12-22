@@ -60,6 +60,78 @@ curl -sS -H "Authorization: Bearer $HYDRACEPT_API_KEY" https://api.hydracept.com
 
 More examples: [public/examples/](https://github.com/zencodeinc/hydracept-public/tree/main/public/examples).
 
+## VS Code / GitHub Copilot MCP (OAuth)
+
+The **`com.hydracept/vscode`** registry entry is the hosted VS Code connector. It uses **Streamable HTTP** at `https://api.hydracept.com/mcp/vscode`, with browser OAuth sign-in (dynamic client registration and PKCE S256). No CLI, Python installation, API key, or static Authorization header is needed.
+
+### Connect and make a first tool call
+
+1. Open a project folder in VS Code with GitHub Copilot enabled and signed in. Select Copilot in Chat.
+2. Open the Command Palette and run **MCP: Add Server**. Choose HTTP, enter `https://api.hydracept.com/mcp/vscode`, and name the server `hydracept`. Choose your intended user or workspace configuration (for the current Copilot harness, **Global → Copilot Global** is the personal configuration).
+3. Review the server trust prompt and start or enable the server in **Chat: Open Customizations → MCP Servers** (or **MCP: List Servers**). When prompted, sign in to Hydracept in your browser with GitHub or Google, complete onboarding if needed, select the intended workspace if prompted, and authorize the connection. Return to VS Code. Do not paste a Hydracept API key into this OAuth connection.
+4. In Copilot Chat, ask: **“Use Hydracept's `hydracept_capabilities` tool with `query` set to `translate a short paragraph into French`. Show me the matching capability. Do not execute a job.”** Enable the Hydracept tools if needed and approve the discovery call if VS Code asks. A successful tool response returns a capability recommendation or matching descriptor from Hydracept. This discovery call does not run inference or submit a billable job. For a second read-only check, ask Copilot to call `hydracept_workspace_status` with no arguments and report whether the workspace is connected.
+
+If you prefer configuration files, the current Copilot harness uses the following in your personal `~/.copilot/mcp-config.json` (or workspace-root `.mcp.json` where supported). Merge this server into an existing configuration rather than replacing unrelated servers:
+
+```json
+{
+  "mcpServers": {
+    "hydracept": {
+      "type": "http",
+      "url": "https://api.hydracept.com/mcp/vscode",
+      "tools": ["*"]
+    }
+  }
+}
+```
+
+For editor-managed VS Code `.vscode/mcp.json` configurations, the equivalent example uses the `servers` key instead:
+
+```json
+{
+  "servers": {
+    "hydracept": {
+      "type": "http",
+      "url": "https://api.hydracept.com/mcp/vscode"
+    }
+  }
+}
+```
+
+If sign-in or tool discovery fails, verify the exact URL (not `/mcp` or `/mcp/claude`), check the server status/output, and reconnect using the same Hydracept account. Your organization may restrict MCP access. See the [VS Code MCP setup guide](https://code.visualstudio.com/docs/agent-customization/mcp-servers) and [Hydracept VS Code setup](https://hydracept.com/vscode/).
+
+### Tools exposed by the VS Code connector
+
+| Tool | What it does |
+|---|---|
+| `hydracept_workspace_status` | Check authentication and workspace readiness |
+| `hydracept_resolve_capability` | Resolve a natural-language intent |
+| `hydracept_capabilities` | List, search, or describe capabilities |
+| `hydracept_quote_capability` | Preview execution price without charging |
+| `hydracept_run` | Run a supported capability |
+| `hydracept_submit_job` | Submit a durable job |
+| `hydracept_job_status` | Poll job progress |
+| `hydracept_jobs_find` | Find earlier jobs |
+| `hydracept_cancel_job` | Request cancellation |
+| `hydracept_get_receipt` | Retrieve a job receipt |
+| `hydracept_download_artifact` | Retrieve a job artifact |
+
+This compact connector covers text, reasoning, translation, structured execution and domain capabilities. It does not perform image, video, audio or 3D generation. Execution may use your configured provider credentials or managed billing; obtain a quote first and approve paid work.
+
+### How the registry entries differ
+
+All surfaces share the Hydracept execution backend, but the remote MCP contracts differ, not just their IDE configuration.
+
+| Registry entry / surface | Endpoint and authentication | Tool discovery |
+|---|---|---|
+| `com.hydracept/vscode` | `/mcp/vscode` · OAuth | Compact 11-tool lifecycle; `hydracept_*` names; directory-safe capabilities |
+| `com.hydracept/hydracept` | `/mcp/claude` · OAuth; also offers PyPI stdio | Hosted directory-safe 21-tool surface, with additional specialist/provenance/project-operation tools and different discovery names |
+| API-key hosted / full specialist surface | `/mcp` or `/mcp/full` · Hydracept API key | Broader catalog including image, audio, video and 3D; `/mcp/full` lists all specialists |
+
+The VS Code surface has its own OAuth protected-resource identity and compact tool-discovery contract. Existing older VS Code tool names remain callable for compatibility, but new clients should use the 11 advertised tool names above. It is not a separate model or execution infrastructure. The general listing's PyPI stdio package and API-key hosted endpoint are different connection methods; neither is required for this VS Code setup.
+
+Registry manifest: [`public/mcp-registry/vscode/server.json`](https://github.com/zencodeinc/hydracept-public/blob/main/public/mcp-registry/vscode/server.json).
+
 ## MCP (Cursor & Claude Code)
 
 In a project checkout, stdio MCP is the default after init:
@@ -72,7 +144,7 @@ python -m hydracept agents install --auto       # Cursor / Claude Code plugin + 
 
 - **Plugin & install links:** [hydracept.com/plugin](https://hydracept.com/plugin)
 - **Hosted MCP (no repo checkout):** `https://api.hydracept.com/mcp` with bearer `HYDRACEPT_API_KEY`
-- **MCP Registry name:** `com.hydracept/hydracept`
+- **General MCP Registry entry:** `com.hydracept/hydracept` uses OAuth at `https://api.hydracept.com/mcp/claude` and also offers PyPI stdio. The API-key endpoint above is not the registry remote.
 - **Tool profile:** stdio lists all specialist tools (`full`, the default). Set `HYDRACEPT_MCP_TOOL_PROFILE=compact` (or `mcp serve --tool-profile compact`) for the eleven lifecycle tools when an agent only needs resolve → quote → run → receipt. Hosted `/mcp` defaults to compact; `/mcp/full` lists every specialist.
 
 Do not paste workspace API keys into IDE plugin config when stdio bind is available. Full agent guide: [Coding Agents](https://docs.hydracept.com/agents/).
