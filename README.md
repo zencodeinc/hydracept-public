@@ -1,6 +1,6 @@
 # Hydracept
 
-Hydracept is an execution control plane for software and AI agents that need external capabilities—text, reasoning, image, audio, video, 3D, domains, and compute—through one API with discovery, quotes, durable jobs, artifacts, receipts, budgets, and BYOK. Games and media are common examples; a headline workflow is AI game assets from Cursor or Claude Code into Unity ([workflow overview](https://hydracept.com/agent-game-assets)).
+Hydracept is an execution control plane for software and AI agents that need external capabilities—text, reasoning, image, audio, video, 3D, domains, and compute—through one API with discovery, quotes, durable jobs, artifacts, receipts, budgets, and BYOK. Games and media are common examples; a headline workflow is AI game assets from Cursor, Claude Code, or another connected agent into Unity ([workflow overview](https://hydracept.com/agent-game-assets)).
 
 **Pricing (summary):** Free plan ($0/mo) for individuals; paid plans add capacity. BYOK at 0% Hydracept fee; managed inference is provider cost + 6% service fee (actual usage, no per-call minimum). Eligible durable text jobs can use deferred processing at 50% of standard token rates. Details: [hydracept.com/pricing](https://hydracept.com/pricing) and [Billing docs](https://docs.hydracept.com/billing/).
 
@@ -132,7 +132,20 @@ The VS Code surface has its own OAuth protected-resource identity and compact to
 
 Registry manifest: [`public/mcp-registry/vscode/server.json`](https://github.com/zencodeinc/hydracept-public/blob/main/public/mcp-registry/vscode/server.json).
 
-## MCP (Cursor & Claude Code)
+## Connect an agent
+
+| Host | How to connect |
+|------|----------------|
+| Claude (claude.ai directory) | [Hydracept in the Claude Directory](https://claude.ai/directory/49286001-5f9c-48ff-9edc-116aac81ef04) — hosted `https://api.hydracept.com/mcp/claude` with OAuth sign-in ([setup](https://hydracept.com/claude/)) |
+| VS Code / GitHub Copilot | `com.hydracept/vscode` — `https://api.hydracept.com/mcp/vscode` with OAuth sign-in (see [VS Code / GitHub Copilot MCP](#vs-code--github-copilot-mcp-oauth) above) |
+| ChatGPT / Codex | `https://api.hydracept.com/mcp/openai` with OAuth sign-in ([setup](https://hydracept.com/openai/)) |
+| Antigravity | `https://api.hydracept.com/mcp/antigravity` with OAuth sign-in; until the marketplace listing is live, install from [`public/agents/antigravity`](https://github.com/zencodeinc/hydracept-public/tree/main/public/agents/antigravity) ([setup](https://hydracept.com/antigravity/)) |
+| Cursor / Claude Code | stdio MCP or the plugin (see below) |
+| Full hosted MCP (`com.hydracept/hydracept-full`) | `https://api.hydracept.com/mcp` with a bearer `HYDRACEPT_API_KEY`; includes image, audio, video, and 3D |
+
+The OAuth connectors reject Hydracept API keys. Cursor / Grok Build marketplace listings are not live yet.
+
+### MCP (Cursor & Claude Code)
 
 In a project checkout, stdio MCP is the default after init:
 
